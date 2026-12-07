@@ -9,12 +9,16 @@ callers (e.g. format conversion) that need one directly."""
 
 from __future__ import annotations
 
+import re
+from collections import deque
 from pathlib import Path
 from typing import IO
 
 from rdflib import RDF, BNode, Dataset, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDFS, XSD
 from rdflib.term import Node
+
+from ster.exceptions import FileParseError
 
 from ._format import _SNIFF_BYTES, _detect_format, _sniff_format
 
@@ -24,6 +28,18 @@ _Iris = dict[
 ]  # the URIRef already made for an IRI, so each distinct IRI is built once per parse
 _OX_FORMATS = {"turtle": "TURTLE", "nt": "N_TRIPLES", "xml": "RDF_XML"}
 _DATASET_FORMATS = {"trig"}
+
+
+_LINE_SUFFIX = re.compile(
+    r"\s*\(line \d+\)$"
+)  # pyoxigraph repeats the line it has just given, in brackets
+
+
+def _parser_message(exc: SyntaxError) -> str:
+    """What pyoxigraph says about a syntax error, without the line it says twice, in brackets, at the end."""
+    text = str(exc)
+    head, found, tail = text.rpartition(" (line ")
+    return head if found and tail.endswith(")") and tail[:-1].isdigit() else text
 
 
 class NativeParseError(ValueError):
@@ -169,7 +185,7 @@ def _native_index_from_stream(
                 triples.append(_triple_of(quad, iris))
         prefixes = dict(parser.prefixes)
     except SyntaxError as exc:
-        raise NativeParseError(str(exc)) from exc
+        raise NativeParseError(_parser_message(exc)) from exc
     return (index, subjects_by_type, class_refs), prefixes
 
 
@@ -280,6 +296,16 @@ def _graph_index(g: Graph) -> _Index:
 
 
 def _parse_graph(path: Path) -> Graph:
+    """Parse *path* into a Graph; a file that cannot be read raises :class:`FileParseError` naming it."""
+    try:
+        return _parse_sniffing(path)
+    except Exception as exc:
+        if isinstance(exc, OSError):
+            raise  # a file that is not there, or not allowed, is not a syntax error
+        raise FileParseError(path, _reason_for(path, exc)) from exc
+
+
+def _parse_sniffing(path: Path) -> Graph:
     """Parse *path* into a Graph, falling back to sniffed format if extension-based parse fails."""
     fmt = _detect_format(path)
     try:
@@ -289,3 +315,41 @@ def _parse_graph(path: Path) -> Graph:
         if sniffed and sniffed != fmt:
             return _parse_into(sniffed, path)
         raise exc
+
+
+def _reason_for(path: Path, exc: Exception) -> str:
+    """Why *path* cannot be read: the Rust parser's message when it reads that format, else rdflib's first line.
+
+    rdflib quotes a byte string around the failure and places its caret by character in it, so the caret
+    lands early in a file with accents; pyoxigraph gives the line, the column and the token.
+    """
+    try:
+        ox_format = _OX_FORMATS.get(_detect_format(path))
+    except ValueError:
+        ox_format = None
+    found = _native_reason(path, ox_format) if ox_format else None
+    if found:
+        return found
+    first = next((line.strip() for line in str(exc).splitlines() if line.strip()), "")
+    return first or type(exc).__name__
+
+
+def _native_reason(path: Path, ox_format: str) -> str | None:
+    """What pyoxigraph says about *path*, or None when it reads the file without complaint."""
+    import pyoxigraph  # noqa: PLC0415
+
+    try:
+        with path.open("rb") as stream:
+            # Reading every statement is what finds the error; none is kept.
+            deque(
+                pyoxigraph.parse(
+                    stream,
+                    format=getattr(pyoxigraph.RdfFormat, ox_format),
+                    base_iri=path.resolve().as_uri(),
+                    lenient=True,
+                ),
+                maxlen=0,
+            )
+    except SyntaxError as exc:
+        return _parser_message(exc)
+    return None

@@ -12,6 +12,7 @@ from rdflib import RDF, BNode, Graph, URIRef
 from rdflib.namespace import OWL, RDFS, SKOS
 from rdflib.term import Node
 
+from ..exceptions import FileParseError
 from ..handles import assign_handles
 from ..model import Taxonomy
 from ..provenance import literal_key, provenance
@@ -30,7 +31,7 @@ from ._cache import (
 )
 from ._format import _detect_format
 from ._from_graph import _capture_residue, _taxonomy_from_index, graph_to_taxonomy
-from ._graph_io import _DATASET_FORMATS, _native_index, _parse_graph
+from ._graph_io import _DATASET_FORMATS, NativeParseError, _Index, _native_index, _parse_graph
 
 _ENTITY_REGISTRIES = ("schemes", "concepts", "owl_classes", "owl_individuals", "owl_properties")
 
@@ -43,6 +44,16 @@ def _report_progress(
         callback(percent, message)
 
 
+def _native_or_named(
+    fmt: str, path: Path, triples: list[tuple[Node, Node, Node]]
+) -> tuple[_Index, Graph] | None:
+    """:func:`_native_index`, with a file the Rust parser rejects named in the error."""
+    try:
+        return _native_index(fmt, path, triples)
+    except NativeParseError as exc:
+        raise FileParseError(path, str(exc)) from exc
+
+
 def _parse_to_taxonomy(path: Path) -> Taxonomy:
     """Build the taxonomy for *path*, in Rust when possible and rdflib otherwise."""
     try:
@@ -50,11 +61,7 @@ def _parse_to_taxonomy(path: Path) -> Taxonomy:
     except ValueError:
         fmt = ""
     triples: list[tuple[Node, Node, Node]] = []
-    if (
-        fmt
-        and fmt not in _DATASET_FORMATS
-        and (native := _native_index(fmt, path, triples)) is not None
-    ):
+    if fmt and fmt not in _DATASET_FORMATS and (native := _native_or_named(fmt, path, triples)):
         parsed, ns_graph = native
         taxonomy = _taxonomy_from_index(parsed, ns_graph)
         # The index drops what the model has no place for (a blank-node class expression

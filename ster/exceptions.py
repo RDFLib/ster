@@ -1,5 +1,9 @@
 """Domain exceptions for ster operations."""
 
+from __future__ import annotations
+
+from pathlib import Path
+
 
 class SkostaxError(Exception):
     """Base class for all ster errors."""
@@ -63,3 +67,22 @@ class URIAlreadyExistsError(SkostaxError):
     def __init__(self, uri: str) -> None:
         super().__init__(f"URI already exists in taxonomy: {uri!r}")
         self.uri = uri
+
+
+class FileParseError(SkostaxError, ValueError):
+    """*path* cannot be read as RDF; *reason* is the parser's own words, with the line and the column.
+
+    Raised for the file that is broken, whichever file the person opened: a file read together with the
+    first one is named, not the first.
+    """
+
+    def __init__(self, path: Path, reason: str) -> None:
+        super().__init__(f"{path.name}: {reason}")
+        self.path = path
+        self.reason = reason
+
+    def __reduce__(self) -> tuple[type, tuple[Path, str]]:
+        return (
+            type(self),
+            (self.path, self.reason),
+        )  # an exception with two arguments does not pickle without it

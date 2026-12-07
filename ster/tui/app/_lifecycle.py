@@ -19,6 +19,7 @@ from textual.widgets.tree import TreeNode
 
 from ster import file_stamps
 from ster.core.ports import Progress, SourceLoader
+from ster.exceptions import FileParseError
 from ster.metadata_coverage import MetaProp
 from ster.model import Taxonomy
 from ster.nav.logic import DetailField
@@ -436,7 +437,16 @@ class _LifecycleMixin(_AppState):  # pylint: disable=too-many-instance-attribute
         if self._loading_spinner_timer is not None:
             self._loading_spinner_timer.stop()
             self._loading_spinner_timer = None
-        self._set_loading_message(f"Unable to load {self.source}: {exc}\n\nPress q to quit.")
+        self._set_loading_message(f"{self._load_failure(exc)}\n\nPress q to quit.")
+
+    def _load_failure(self, exc: Exception) -> str:
+        """What a failed load says: the file that cannot be read, which may be one read with the file opened."""
+        if not isinstance(exc, FileParseError):
+            return f"Unable to load {self.source}: {exc}"
+        text = f"Unable to load {exc.path.name}: {exc.reason}"
+        if exc.path.name != self.source:
+            text += f"\n(it is read together with {self.source})"
+        return text
 
     def _set_loading_message(self, message: str) -> None:
         self._loading_step = None  # a message of its own: the step the spinner would redraw is gone

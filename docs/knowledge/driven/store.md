@@ -2,6 +2,10 @@
 type: Package
 title: store
 description: Public surface of ster.store, now split across submodules.
+? A file that cannot be read as RDF raises `FileParseError` (`ster.exceptions`), naming that file and
+  giving the Rust parser's own message, with the line and the column
+: the file opened, or any file read with it. The editor shows it as "Unable to load <that file>" and says
+  which file it was read together with.
 code:
 - ster/store
 relations:
@@ -9,6 +13,7 @@ relations:
   - /application/diagnosis-py.md
   - /application/provenance-py.md
   - /domain/domain.md
+  - /domain/exceptions-py.md
   - /domain/handles-py.md
   - /domain/model-py.md
   - /domain/workspace-ops-py.md
@@ -24,4 +29,4 @@ Public surface of ster.store, now split across submodules.
 
 A save rebuilds a Turtle file from the model, which holds no comments, so `_comments.carry_comments` merges the text of the file as it is on disk with what rdflib wrote: a statement whose subject says the same as before stays as written with its comments, a changed one is rdflib's text under the comments written above it, a removed one goes with its comments, a new one is appended before the closing comments. It gives up, and the rdflib text is written, when the old file cannot be read or a prefix means another namespace. Statements about a blank node and comments inside a statement are not carried.
 
-Imports: [diagnosis](../application/diagnosis-py.md), [provenance](../application/provenance-py.md), [domain](../domain/domain.md), [handles](../domain/handles-py.md), [model](../domain/model-py.md), [workspace_ops](../domain/workspace-ops-py.md), [__init__](../shared/init-py.md), [paths](../shared/paths-py.md), [_version](../shared/version-py.md).
+Imports: [diagnosis](../application/diagnosis-py.md), [provenance](../application/provenance-py.md), [domain](../domain/domain.md), [exceptions](../domain/exceptions-py.md), [handles](../domain/handles-py.md), [model](../domain/model-py.md), [workspace_ops](../domain/workspace-ops-py.md), [__init__](../shared/init-py.md), [paths](../shared/paths-py.md), [_version](../shared/version-py.md).
