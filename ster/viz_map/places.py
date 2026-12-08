@@ -14,6 +14,7 @@ from .geo_shapes import (
     image_of,
     numeric_literals,
     place_ancestors,
+    place_class,
     place_level,
     place_parent,
     place_type,
@@ -70,6 +71,8 @@ def place_record(graph: rdflib.Graph, uri: str, is_result: bool) -> dict[str, An
         "level": place_level(graph, node),
         "parent": place_parent(graph, node),
         "kind": place_type(graph, node),
+        # The class itself: the key of the map's colour and legend for this kind of place.
+        "kindUri": str(place_class(graph, node) or ""),
         "ancestors": place_ancestors(graph, node),
         # False for a place pulled in only to group the results.
         "result": is_result,

@@ -173,6 +173,15 @@ __LEAFLET__
   aside { width:320px; border-left:1px solid var(--line); overflow:auto; background:var(--panel); }
   /* Navigation lives across the top: where you are, what level that is, and the
      places you can open from here. A tree needs vertical room the map wants. */
+  /* Legend of the kinds of place drawn, in the side panel: a swatch, the kind, how many. */
+  #kinds:empty { display:none; }
+  #kinds { padding:8px 14px; border-bottom:1px solid var(--line); font-size:12px; }
+  #kinds .kinds-head { font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted);
+                       margin-bottom:4px; }
+  #kinds .kind-row { display:flex; align-items:center; gap:8px; padding:1px 0; }
+  #kinds .kind-swatch { width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.25);
+                        flex:none; }
+  #kinds .kind-count { margin-left:auto; color:var(--muted); }
   #nav { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px;
          padding:7px 14px; border-bottom:1px solid var(--line); background:#fafbfc;
          font-size:12px; }
@@ -284,7 +293,7 @@ __EMBED__
 <nav id="nav"></nav>
 <main>
   <div id="map"><div id="loading"><div class="spin"></div><span id="loading-text"></span></div></div>
-  <aside><div id="detail"></div><table id="table"></table></aside>
+  <aside><div id="kinds"></div><div id="detail"></div><table id="table"></table></aside>
 </main>
 <div class="hint" id="hint"></div>
 
@@ -1237,6 +1246,7 @@ async function locate(cols, data) {
          `mapped` rides along too: an unmapped place counts but is never drawn. */
       out.push({ row:i, lat:found.lat, long:found.long, uri:hit, shape:found.shape,
                  level:found.level ?? 0, parent:found.parent ?? null, kind:found.kind || '',
+                 kindUri:found.kindUri || '',
                  ancestors:found.ancestors || [], result:true, figures:found.figures || [],
                  facets:found.facets || {}, badges:found.badges || [],
                  icon:found.icon || '',
@@ -1252,6 +1262,7 @@ async function locate(cols, data) {
                facets:p.facets || {}, badges:p.badges || [],
                icon:p.icon || '',
                level:p.level ?? 0, parent:p.parent ?? null, kind:p.kind || '',
+               kindUri:p.kindUri || '',
                ancestors:p.ancestors || [], result:false, figures:p.figures || [],
                label:p.label || short(p.uri) });
   }
@@ -1260,6 +1271,7 @@ async function locate(cols, data) {
 
 let overlayLayers = [];      // declared by the file, offered in the layer menu
 let facetCatalogue = {};     // class → {label, values:{uri:{label,image}}}, from the server
+let kindCatalogue = {};      // class IRI → {label, colour}, from the server: one colour per kind of place
 const chosen = new Map();    // class → Set of chosen value URIs
 async function locateOnServer(uris) {
   const response = await fetch(LOCATE_URL, {
@@ -1271,7 +1283,54 @@ async function locateOnServer(uris) {
   const body = await response.json();
   overlayLayers = body.layers || [];
   facetCatalogue = body.facets || {};
+  kindCatalogue = body.kinds || {};
   return body.places || [];
+}
+
+/* Colour by kind. A kind is the place's most specific class and the server hands each one a colour, so a map of
+   zones tells its types apart. It only applies when the shapes on show are of two kinds or more: one kind alone
+   has nothing to tell apart, and the count ramp keeps its meaning. The colour is checked again here, because it
+   ends up in a style. */
+const HEX = /^#[0-9a-f]{6}$/i;
+let kindsOnShow = new Map();   // kind IRI → number of shapes drawn, when kinds are told apart by colour
+function kindColour(p) {
+  const colour = (kindCatalogue[p.kindUri] || {}).colour || '';
+  return HEX.test(colour) ? colour : null;
+}
+function kindsOfShapes(visible) {
+  const counts = new Map();
+  for (const p of visible) {
+    if (p.shape && kindColour(p)) counts.set(p.kindUri, (counts.get(p.kindUri) || 0) + 1);
+  }
+  return counts.size > 1 ? counts : new Map();
+}
+const kindFill = p => (kindsOnShow.has(p.kindUri) ? kindColour(p) : null);
+function kindRow(uri, n) {
+  /* Built with textContent: a label is whatever the file says, and never markup. */
+  const row = document.createElement('div');
+  row.className = 'kind-row';
+  const swatch = document.createElement('span');
+  swatch.className = 'kind-swatch';
+  swatch.style.background = kindColour({ kindUri: uri });
+  const name = document.createElement('span');
+  name.textContent = plain(kindCatalogue[uri].label);
+  const count = document.createElement('span');
+  count.className = 'kind-count';
+  count.textContent = String(n);
+  row.append(swatch, name, count);
+  return row;
+}
+function drawKindLegend() {
+  const el = document.getElementById('kinds');
+  el.replaceChildren();
+  if (!kindsOnShow.size) return;
+  const head = document.createElement('div');
+  head.className = 'kinds-head';
+  head.textContent = 'Zone types';
+  const rows = [...kindsOnShow.entries()]
+    .sort((x, y) => plain(kindCatalogue[x[0]].label).localeCompare(plain(kindCatalogue[y[0]].label)))
+    .map(([uri, n]) => kindRow(uri, n));
+  el.append(head, ...rows);
 }
 
 const inScope = p => scope === null || (rowOf(p)?.[groupBy] ?? null) === scope;
@@ -1303,6 +1362,7 @@ function draw(fit = true) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
   }
+  kindsOnShow = grouped ? new Map() : kindsOfShapes(visible);
   const sizes = [...groups.values()].map(m => m.reduce((a, p) => a + valueOf(p), 0));
   const lo = Math.min(...sizes, 1), hi = Math.max(...sizes, 1);
 
@@ -1352,7 +1412,7 @@ function draw(fit = true) {
        the marker's tooltip and colour so both modes look like one map. */
     if (!grouped && shapeMode && only && only.shape) {
       const layer = L.geoJSON(only.shape, {
-        style: { color:'#fff', weight:2, fillColor: ramp(total, lo, hi), fillOpacity:0.72 }
+        style: { color:'#fff', weight:2, fillColor: kindFill(only) || ramp(total, lo, hi), fillOpacity:0.72 }
       }).bindTooltip(`<b>${name}</b>` + (only.kind ? ` <i>${plain(only.kind)}</i>` : '') +
                      measureLine(total) +
                      (hasChildren(only) ? '<br><i>click to open</i>' : ''),
@@ -1408,6 +1468,7 @@ function draw(fit = true) {
   drawNav();
   drawDetail();
   drawFacets();
+  drawKindLegend();
   drawTree(groups, grouped, lo, hi);
   document.getElementById('scale').innerHTML = grouped
     ? `<span>${lo}</span>` + RAMP.map(c => `<span class="sw" style="background:${c}"></span>`).join('') +

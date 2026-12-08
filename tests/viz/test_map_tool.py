@@ -130,7 +130,7 @@ def test_the_data_route_places_the_entities_it_is_given() -> None:
     answer = _locate(uris=[EX + "a", EX + "b", EX + "c"])
     by_label = {place["label"]: place for place in answer[PLACES]}
 
-    assert set(answer) == {PLACES, "layers", "facets", "named"}
+    assert set(answer) == {PLACES, "layers", "kinds", "facets", "named"}
     assert (by_label[ALPHA]["lat"], by_label[ALPHA]["long"]) == (48.1, -1.7)
     assert by_label["Gamma"]["mapped"] is False
 

@@ -24,6 +24,7 @@ declining to draw at all.
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import json
 import os
 import re
@@ -678,19 +679,72 @@ def place_level(graph: rdflib.Graph, node: rdflib.URIRef) -> int:
     return _containment_depth(graph, node)
 
 
-def place_type(graph: rdflib.Graph, node: rdflib.URIRef) -> str:
-    """The label of *node*'s most specific modelled class — the level's name."""
+def place_class(graph: rdflib.Graph, node: rdflib.URIRef) -> rdflib.URIRef | None:
+    """*node*'s most specific modelled class — what kind of place it is, or None when it has none."""
     from rdflib.namespace import RDF, RDFS  # noqa: PLC0415
 
-    best, best_depth = "", -1
+    best, best_depth = None, -1
     for cls in graph.objects(node, RDF.type):
         if not isinstance(cls, rdflib.URIRef) or is_builtin_uri(str(cls)):
             continue
         depth = _subclass_depth(graph, cls, RDFS)
         if depth > best_depth:
-            label = graph.value(cls, RDFS.label)
-            best, best_depth = (str(label) if label else _local(str(cls))), depth
+            best, best_depth = cls, depth
     return best
+
+
+def place_type(graph: rdflib.Graph, node: rdflib.URIRef) -> str:
+    """The label of *node*'s most specific modelled class — the level's name."""
+    from rdflib.namespace import RDFS  # noqa: PLC0415
+
+    cls = place_class(graph, node)
+    return "" if cls is None else _label_of(graph, str(cls), RDFS)
+
+
+# Categorical, colour-blind-safe (Okabe-Ito, minus black): one hue per kind of place.
+KIND_PALETTE: Final = (
+    "#e69f00",
+    "#56b4e9",
+    "#009e73",
+    "#f0e442",
+    "#0072b2",
+    "#d55e00",
+    "#cc79a7",
+    "#7f7f7f",
+)
+_LIT_COLOUR: Final = "colour"
+_HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _chosen_colour(graph: rdflib.Graph, cls: str) -> str | None:
+    """The colour the class declares with ``sm:colour``, when it is a plain ``#rrggbb``.
+
+    The value comes from whatever file was opened and ends up in the page's styles, so anything else is ignored.
+    """
+    raw = graph.value(rdflib.URIRef(cls), STER_MAP.colour)
+    return str(raw).lower() if raw is not None and _HEX_COLOUR.fullmatch(str(raw)) else None
+
+
+def kind_colours(graph: rdflib.Graph, classes: list[str]) -> dict[str, dict[str, str]]:
+    """One colour per kind of place: class IRI -> label and colour, in a stable order.
+
+    A kind is the place's most specific class, so an ontology with a subclass per zone type gets a colour per
+    type. A class chooses its own with ``sm:colour``; the others take the palette in the order of their IRIs, never
+    one a class chose, so the same kinds keep the same colours whatever order the places arrive in. Fewer than two
+    kinds leaves nothing to tell apart, and gives nothing.
+    """
+    kinds = sorted({cls for cls in classes if cls})
+    if len(kinds) < 2:  # noqa: PLR2004
+        return {}
+    from rdflib.namespace import RDFS  # noqa: PLC0415
+
+    chosen = {cls: _chosen_colour(graph, cls) for cls in kinds}
+    taken = {colour for colour in chosen.values() if colour}
+    spare = iter(itertools.cycle([c for c in KIND_PALETTE if c not in taken] or KIND_PALETTE))
+    return {
+        cls: {_LIT_LABEL: _label_of(graph, cls, RDFS), _LIT_COLOUR: chosen[cls] or next(spare)}
+        for cls in kinds
+    }
 
 
 def _local(uri: str) -> str:

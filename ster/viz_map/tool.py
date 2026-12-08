@@ -21,7 +21,7 @@ from ..viz_tool import (
 )
 from .focus import focused_map_query
 from .geo_map_html import DEFAULT_MAP_QUERY, render_map_html
-from .geo_shapes import facet_catalogue, map_layers
+from .geo_shapes import facet_catalogue, kind_colours, map_layers
 from .named_rows import placed_named
 from .places import place_record, places_wanted
 
@@ -107,6 +107,7 @@ class MapTool:
         return {
             "places": placed,
             "layers": map_layers(graph),
+            "kinds": kind_colours(graph, [place["kindUri"] for place in placed]),
             "facets": facet_catalogue(graph, [place["uri"] for place in placed]),
             # Entities that rows name by label alone and that could be drawn: the page offers a map for them.
             "named": placed_named(graph, labels),
