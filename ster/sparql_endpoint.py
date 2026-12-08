@@ -183,8 +183,8 @@ def _check_header(name: str, value: str) -> None:
 
 
 @dataclass(frozen=True)
-class EndpointTarget:
-    """What is asked of an endpoint: its address, the graph or the query, and how many rows at most."""
+class EndpointScope:
+    """What is read from an endpoint: its address, the graph or the query, and how many rows at most."""
 
     url: str
     graph: str | None = None
@@ -193,8 +193,8 @@ class EndpointTarget:
 
 
 @dataclass(frozen=True)
-class EndpointSource(EndpointTarget):
-    """Where to read from and what to ask for: the target, and how to reach it.
+class EndpointSource(EndpointScope):
+    """Where to read from and what to ask for: the scope, and how to reach it.
 
     *headers* (e.g. an Authorization header) are sent as given and never stored,
     logged or repeated in an error message.
