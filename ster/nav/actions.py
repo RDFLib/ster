@@ -66,6 +66,8 @@ ACTIONS: tuple[ActionSpec, ...] = (
     ActionSpec("open_files", "Open file…", "o", Menu.FILE, "Open file"),
     ActionSpec("open_endpoint", "Open endpoint…", "", Menu.FILE),
     ActionSpec("working_file", "Files…", "f", Menu.FILE, "Files"),
+    ActionSpec("undo", "Undo", "u,ctrl+z", Menu.FILE, "Undo"),
+    ActionSpec("redo", "Redo", "U,ctrl+y", Menu.FILE, "Redo"),
     ActionSpec("refetch", "Re-fetch from endpoint", "R", Menu.FILE, "Re-fetch"),
     ActionSpec("save_copy", "Save a copy as…", "", Menu.FILE),
     ActionSpec("open_config", "Preferences…", "comma", Menu.SETTINGS, "Config"),
@@ -160,6 +162,8 @@ WHEN_UNAVAILABLE: dict[str, str] = {
     "open_editor": "Open a file first: the editor opens its folder.",
     "open_map": "This ster does not offer the map view.",
     "open_timeline": "This ster does not offer the timeline view.",
+    "undo": "Nothing to undo.",
+    "redo": "Nothing to redo.",
 }
 DEFAULT_UNAVAILABLE = "Not available right now."
 

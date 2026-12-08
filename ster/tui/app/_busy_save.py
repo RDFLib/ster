@@ -87,10 +87,16 @@ class _BusySaveMixin(_AppState):
         self.tax = self._workspace.taxonomies[self._path]
         if created and select is not None:
             self._place_created(select)  # which open file will hold it
+        self._show_change(result.affected_uris, select, focus_tree=focus_tree)
+
+    def _show_change(
+        self, affected_uris: tuple[str, ...], select: str | None, *, focus_tree: bool = False
+    ) -> None:
+        """Repaint what a committed change (an edit, an undo, a redo) touched, and save it."""
         self._refresh_search_rows()
         self._invalidate_lint()  # the edit may fix/introduce issues
         self._invalidate_source()  # and it certainly changed the Turtle
-        self._rebuild_affected(result.affected_uris, select)  # rebuild only the touched pane(s)
+        self._rebuild_affected(affected_uris, select)  # rebuild only the touched pane(s)
         # A freshly created entity (select) is revealed; anything else keeps the
         # highlight on the current entity — following it if the edit renamed its URI.
         target = select if (select is not None and select in self._uri_nodes) else self._detail_uri

@@ -10,6 +10,8 @@ F10 opens the menu bar. Every entry runs the same action as its key.
 | Open file… | `o` |
 | Open endpoint… |  |
 | Files… | `f` |
+| Undo | `u` |
+| Redo | `U` |
 | Re-fetch from endpoint | `R` |
 | Save a copy as… |  |
 | Quit | `q` |

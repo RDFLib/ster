@@ -30,6 +30,8 @@ KEYS = [
     ("r", "toggle_source", "Source", False),
     ("o", "open_files", "Open file", False),
     ("f", "working_file", "Files", False),
+    ("u,ctrl+z", "undo", "Undo", False),
+    ("U,ctrl+y", "redo", "Redo", False),
     ("R", "refetch", "Re-fetch", False),
     ("comma", "open_config", "Config", False),
     ("question_mark", "help", "Help", True),
@@ -69,9 +71,11 @@ ACTIONS = [
     "open_query",
     "open_timeline",
     "problems",
+    "redo",
     "refetch",
     "save_copy",
     "toggle_source",
+    "undo",
     "working_file",
 ]
 

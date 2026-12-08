@@ -111,6 +111,11 @@ class _CopyOnSelectMixin(_AppState):  # noqa: V102  # the app mixes it in
             "open_editor",
         ):  # they act on the open file
             return self._path is not None
+        if action in (
+            "undo",
+            "redo",
+        ):  # the keys exist only while there is something to go back or forward to
+            return self.can_undo() if action == "undo" else self.can_redo()
         if action == "open_agent":  # the key exists only while the talk-to-graph plugin is on
             return agent.current().is_enabled()
         return super().check_action(action, parameters)  # type: ignore[misc]

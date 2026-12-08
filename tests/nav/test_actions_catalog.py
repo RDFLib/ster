@@ -143,6 +143,8 @@ def test_menu_entries_keep_the_catalog_order() -> None:
         "open_files",
         "open_endpoint",
         "working_file",
+        "undo",
+        "redo",
         "refetch",
         "save_copy",
         "quit",
