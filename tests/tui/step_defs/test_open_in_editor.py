@@ -143,6 +143,9 @@ def no_command() -> None:
     """The folder of commands starts empty."""
 
 
+_SET_UP_LABEL = "Set up and open"
+
+
 def _drive(ctx: dict[str, Any], settle: Any, act: Any) -> None:
     """Run the app on the context's file (or none), do *act* with it, and note what ster said."""
 
@@ -157,9 +160,11 @@ def _drive(ctx: dict[str, Any], settle: Any, act: Any) -> None:
             ):  # ster is not expected to say anything: do not wait for it
                 return
             ctx["told"] = await _notices(app, pilot, settle)
-            if any(
+            # A setup says several things, and runs on a worker: when the person chose it, wait for its end
+            # whatever was read first, or a loaded machine ends the scenario before the extension is written.
+            if ctx.get("choice") == _SET_UP_LABEL or any(
                 "Writing the extension" in note for note in ctx["told"]
-            ):  # a setup says several things
+            ):
                 await settle(
                     pilot,
                     lambda: any(
