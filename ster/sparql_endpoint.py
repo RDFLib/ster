@@ -522,6 +522,29 @@ class RemoteAnswer:
     boolean: bool | None = None
 
 
+_SELECT_ALL = re.compile(r"\bSELECT\b\s+(?:DISTINCT\s+|REDUCED\s+)?\*", re.IGNORECASE)
+
+
+def _in_query_order(text: str, names: list[str]) -> list[str]:
+    """*names*, the variables an endpoint answered with, in the order the query's SELECT lists them.
+
+    The protocol puts a result's variables in the SELECT's order, but some stores name them alphabetically, and the
+    callers read a row by position (the subject, then its label). Only an explicit list is followed: for
+    ``SELECT *`` the standard gives no order, so the endpoint's is kept, and so it is for a query that cannot be read
+    here or whose list is not exactly the variables answered.
+    """
+    if _SELECT_ALL.search(text):
+        return names
+    try:
+        from rdflib.plugins.sparql.algebra import translateQuery  # noqa: PLC0415
+        from rdflib.plugins.sparql.parser import parseQuery  # noqa: PLC0415
+
+        listed = [str(variable) for variable in translateQuery(parseQuery(text)).algebra.PV]
+    except Exception:  # noqa: BLE001  # a query this parser cannot read is the endpoint's to answer
+        return names
+    return listed if sorted(listed) == sorted(names) else names
+
+
 def query(source: EndpointSource, text: str, timeout: float) -> RemoteAnswer:
     """*text*, a SPARQL ``SELECT`` or ``ASK``, run on *source*: columns in the order the endpoint names them.
 
@@ -533,7 +556,7 @@ def query(source: EndpointSource, text: str, timeout: float) -> RemoteAnswer:
     try:
         if "boolean" in answer:
             return RemoteAnswer([], [], bool(answer["boolean"]))
-        columns = list(answer["head"]["vars"])
+        columns = _in_query_order(text, list(answer["head"]["vars"]))
         rows = [
             [row.get(name, {}).get("value", "") for name in columns]
             for row in answer["results"]["bindings"]
