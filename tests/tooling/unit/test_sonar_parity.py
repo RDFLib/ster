@@ -174,6 +174,8 @@ def test_a_character_class_that_lists_a_character_twice_is_found(pattern):
         "[a-zA-Z0-9_.-]",
         "(?:[a-c]|[b-d])",
         "[abc]x[abc]",
+        "(?:[^\\\\]|\\\\.)*[^\\\\]",  # a class of one escaped backslash closes at the ]
+        "[]a]x[^]b]",  # a ] right after the [ is a member, not the end
     ],
 )
 def test_distinct_entries_and_separate_classes_are_left_alone(pattern):

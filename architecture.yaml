@@ -80,6 +80,7 @@ layers:
       - edit_target
       - session_files
       - session
+      - source_edit
       - graph_api
       - graph_source
       - knowledge

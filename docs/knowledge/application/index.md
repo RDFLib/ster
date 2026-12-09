@@ -19,6 +19,7 @@ May import the layers after it: domain. `architecture.yaml` lists the breaches t
 - [edit_target](edit-target-py.md): Which open file an edit belongs in: a pure decision from facts, answering with a file, a short list to choose from, or a refusal.
 - [session_files](session-files-py.md): The files a session holds and what each may do (main, editable, read-only), changed by one pure value and remembered in the project.
 - [session](session-py.md): What can be done to a session's files and in what order: lock, unlock and place a new entity, with the effects injected.
+- [source_edit](source-edit-py.md): Checking Turtle an entity's source pane was edited into: it must parse, say something different, and be about that entity only.
 - [link_opener](link-opener-py.md): Where a link goes when ster opens one: a port, so a front-end never names a browser.
 - [project](project-py.md): Project file management — .ster/project.json tied to the git root.
 - [provenance](provenance-py.md): Which file a statement in the session graph came from.

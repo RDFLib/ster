@@ -161,7 +161,8 @@ def _classes_of(pattern: str) -> Iterator[str]:
         elif pattern[i] == "[":
             j = i + 2 if pattern[i + 1 : i + 2] == "^" else i + 1
             start = j
-            j += 1  # a ] right after [ or [^ is a literal member
+            if pattern[j : j + 1] == "]":
+                j += 1  # a ] right after [ or [^ is a literal member
             while j < len(pattern) and pattern[j] != "]":
                 j += 2 if pattern[j] == "\\" else 1
             yield pattern[start:j]
