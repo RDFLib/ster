@@ -1,6 +1,6 @@
 ---
 description: Run the full local CI gate and report what failed
-argument-hint: "[--fast|--fix|--no-tui|--fresh]"
+argument-hint: "[--fast|--fix|--no-tui|--all-tests]"
 context: fork
 model: sonnet
 ---
@@ -20,9 +20,9 @@ Runs `scripts/ci.sh`. The static checks are driven by **prek**
 (`.pre-commit-config.yaml`) — the same hooks the git pre-commit hook and the
 GitHub `checks` job run, so local and CI can never drift. Tests run on the
 **current Python only locally** (fast feedback); GitHub Actions runs the
-tests on **Python 3.13** on every PR (3.12 is no longer tested).
+tests on **Python 3.13** on every PR.
 
-**This MUST be run and pass before every `git push`.** The git pre-push hook
+Run this and let it pass before every `git push`: the git pre-push hook
 (installed via prek) runs `scripts/pre-push.sh`, which blocks any push unless
 this gate passed in the last 24 hours. Install the hooks once with:
 `bash scripts/install-hooks.sh` (installs prek's pre-commit + pre-push hooks).
@@ -32,7 +32,6 @@ this gate passed in the last 24 hours. Install the hooks once with:
 ```
 /ci          → full local gate: prek checks + eslint + pip-audit + tests + diff-cover
 /ci --fast   → current Python, skips mutation and patch-coverage gates (quick dev check)
-/ci --fresh  → clears cached mutants before the full mutation campaign
 /ci --fix    → let prek's hooks auto-fix (ruff lint/format), then re-run to verify
 ```
 

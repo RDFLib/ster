@@ -1,6 +1,6 @@
 # ster — agent guidelines
 
-## Code quality gate (mandatory before every commit)
+## Code quality gate (before every commit)
 
 Use the `/ci` skill — it runs the local gate. Static checks are driven by
 **prek** (`.pre-commit-config.yaml`), the same hooks GitHub's `checks` job runs,
@@ -8,11 +8,10 @@ so local and CI can't drift.
 
 ```
 /ci          # full local gate: prek checks + eslint + pip-audit + tests + diff-cover
-/ci --fast   # current Python, skips the patch-coverage gate (quick iteration)
+/ci --fast   # current Python, skips the mutation and patch-coverage gates (quick iteration)
 /ci --fix    # let prek auto-fix (ruff lint/format), then re-run to verify
-/ci --no-tui # skip the `tui`-marked tests (462 Textual-pilot tests, 78% of
-             # runtime) — only when your change can't reach ster/tui or
-             # ster/nav (see the `tui` marker in pyproject.toml)
+/ci --no-tui # skip the `tui`-marked Textual-pilot tests (the slowest tier; see the `tui`
+             # marker in pyproject.toml) — only when your change can't reach ster/tui or ster/nav
 ```
 
 Or invoke the script directly: `bash scripts/ci.sh`
@@ -26,7 +25,7 @@ because `ster/tui` and `ster/nav` import nearly all of `ster/core`, `store`,
 real coverage.
 
 **Tests run on the current Python only locally** (fast feedback). GitHub Actions
-runs the tests on **Python 3.13** on every PR (3.12 is no longer tested). After
+runs the tests on **Python 3.13** on every PR. After
 pushing, check `gh pr checks` to confirm they are green.
 
 The git pre-push hook (prek runs `scripts/pre-push.sh`, installed via
@@ -53,7 +52,7 @@ uv run pytest tests/ -q --cov=ster --cov-report=term-missing
 | SIM103 | `if cond: return False; return True` | `return not cond` |
 | B905 | `zip(a, b)` without `strict=` | `zip(a, b, strict=False)` or `strict=True` |
 
-## SonarQube findings: fix once, then make the linters catch them (mandatory)
+## SonarQube findings: fix once, then make the linters catch them
 
 SonarQube judges new code on the server and nothing else here reproduces most of its rules, so a finding
 costs a push and a wait. Before pushing, run `python3 scripts/check_sonar_parity.py --base origin/main`
@@ -78,11 +77,11 @@ beside its base class. craft-gate's `CRAFTSMANSHIP.md`, "SonarQube", lists every
 - Private attr on third-party type → add `# type: ignore[attr-defined]`
 - Every new `.py` file must start with `from __future__ import annotations`
 
-## TDD + BDD workflow (mandatory)
+## TDD + BDD workflow
 
 This project follows strict TDD with BDD for behaviour specification.
 
-**Before writing any implementation code for a new feature, you MUST:**
+**Before writing any implementation code for a new feature:**
 
 1. **Clarify and challenge the request — before any spec or code:**
    - **Rephrase** the request in your own words (different phrasing, same meaning) to confirm you understood it.
@@ -99,7 +98,7 @@ This project follows strict TDD with BDD for behaviour specification.
   (see "Where a test goes")
 - Write the implementation
 
-## Bug fixes & regressions (mandatory)
+## Bug fixes & regressions
 
 A fix is not done until it is locked in by a test:
 
@@ -110,7 +109,7 @@ A fix is not done until it is locked in by a test:
 
 A bug-fix change with no new test is incomplete.
 
-## Refactor on touch (mandatory)
+## Refactor on touch
 
 When a change modifies existing code, leave it cleaner than you found it:
 
@@ -121,7 +120,7 @@ When a change modifies existing code, leave it cleaner than you found it:
 - Surface the refactor proposal (with its trade-off) to the user before implementing. YAGNI still applies — prefer the simplest structure; don't over-abstract.
 - After refactoring, **update the unit tests to match** the new structure: rename/move/retarget existing tests and add tests for any newly extracted unit. Tests must track the refactor, never lag it.
 
-## Tidy First & craftsmanship (mandatory before every feature/fix commit)
+## Tidy First & craftsmanship (before every feature/fix commit)
 
 Before writing a feature or fix, check the file(s)/function(s)/class(es) it
 touches against the catalog in **`CRAFTSMANSHIP.md`** (Kent Beck's *Tidy
@@ -326,9 +325,9 @@ this loop:
 Do not add duplicate assertions only to increase a number. Prefer one test
 that kills a specific survivor and names the business rule it protects.
 
-## Feature development workflow (mandatory)
+## Feature development workflow
 
-Before writing any implementation code for a new feature, you MUST:
+Before writing any implementation code for a new feature:
 
 1. Rephrase the request, ask for clarification/validation, and apply **YAGNI** to challenge and simplify the use case before committing to scope
 2. List every test case you plan to add — happy path, edge cases, error paths
@@ -363,7 +362,7 @@ ones the change makes untrue.
 - Editing routes through `TaxonomyService` (`ster/core/service.py`), the command/service layer both the CLI (`ster/cli/`) and the Textual TUI (`ster/tui/app/`) use — mutations go through it so they're validated and undoable, never applied by writing model state directly from UI code.
 - All new features need tests; run the full suite before committing
 
-## External dependencies (mandatory)
+## External dependencies
 
 Third-party libraries must stay easy to upgrade without breaking changes:
 

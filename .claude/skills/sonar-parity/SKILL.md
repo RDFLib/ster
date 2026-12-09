@@ -5,10 +5,8 @@ description: Check code against the SonarQube rules this project's PR gate enfor
 
 # Sonar parity
 
-SonarQube gates every PR here, its dashboard is unreachable from the CLI, and it
-reports **one failed condition at a time** — so a guess costs a full push-and-wait
-round-trip, and a wrong guess costs two. Three findings in PR #142 were each
-found this way, one at a time, before the checks below existed.
+SonarQube gates every PR here and reports **one failed condition at a time**, so a guess costs a full
+push-and-wait round trip.
 
 Run this before pushing. It catches locally what the server would reject.
 
@@ -16,6 +14,7 @@ Run this before pushing. It catches locally what the server would reject.
 
 ```bash
 uv run python scripts/check_complexity_ratchet.py --base origin/main --path ster
+python3 scripts/check_sonar_parity.py --base origin/main   # the traps ruff cannot see; scripts/ci.sh runs both
 ```
 
 Already wired into `prek` (the `complexity-ratchet` hook) and therefore into
@@ -26,20 +25,11 @@ It reports four things, all **diff-aware against the base branch**: a
 pre-existing offender is grandfathered, but making one worse, or adding a new
 one, fails. This mirrors Sonar gating *new code* — a function already at 40
 that a PR doesn't touch isn't that PR's problem; a function a PR modifies (or
-adds) must land at or below 15. As of the `refactor/complexity-and-file-size`
-project-wide pass there are no grandfathered offenders left in `ster/` — every
-function is currently ≤ 15 on both measures, and no file has 3+ repeats of the
-same string literal — so today any new finding is a real regression, not a
-pre-existing one you can ignore.
+adds) must land at or below 15.
 
-**A file move counts as touching everything it carries — there is no
-rename-awareness.** A function or literal that only moved to a new path (this
-project's own oversized-file-split pattern) is compared against nothing in the
-base ref and must independently meet every threshold, exactly like new code.
-This is a deliberate product decision, not an oversight: it is what caught, and
-made real, the three `nav/logic` findings and the ~100 duplicated-literal
-findings this rule surfaced across the whole `ster/` split — all fixed as part
-of that refactor rather than silently grandfathered by the move.
+**A file move counts as touching everything it carries — there is no rename-awareness.** A function or
+literal that only moved to a new path is compared against nothing in the base ref and must meet every
+threshold, exactly like new code.
 
 | Check | Threshold | Sonar rule |
 |---|---|---|
@@ -91,4 +81,5 @@ suppressing — do not add a `NOSONAR` comment to make a check pass.
 Something outside these two rules is failing — duplicated literals, a security
 hotspot, a coverage condition. Do not guess: patch coverage is checkable locally
 with `bash scripts/ci.sh` (not `--fast`, which skips it), and for anything else
-ask for the rule message and the file/line from the dashboard.
+list them with `python3 scripts/sonar_issues.py <PR>` (needs `SONAR_TOKEN`), or ask for the rule message
+and the file/line from the dashboard.

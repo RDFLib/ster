@@ -11,45 +11,26 @@ description: >-
 
 # Tidy First
 
-This is a thin wrapper. **The actual content — the full catalog, the
-procedure, the commit convention, the legacy-code workflow — lives in
-`CRAFTSMANSHIP.md` at the repo root** (no relative link here on purpose:
-this file's own depth changes when copied — e.g. `bootstrap.sh` deploys it
-to `.claude/skills/tidy-first/SKILL.md` in a consuming repo — so "repo root"
-stays correct regardless of where this copy lives). It's written to be read
-by a human contributor or any other tool too, not just here.
+This is a thin wrapper. The catalog, the procedure, the commit convention and the legacy-code workflow
+live in `CRAFTSMANSHIP.md` at the repo root.
 
 Read `CRAFTSMANSHIP.md` in full before acting on this skill. What follows is
 only the Claude-Code-specific part: how to run its procedure in this tool.
 
 ## Running the procedure here
 
-`CRAFTSMANSHIP.md`'s procedure says "ask the developer to confirm before
-touching anything." In Claude Code, that means the `AskUserQuestion` tool,
-not a plain chat question:
+When a tidying applies, do it alone, commit it separately and name its source, as AGENTS.md's "Tidy First &
+craftsmanship" section says. Do not stop to ask: the catalog names what to consider and AGENTS.md says to act.
+The commit stays separate, so the user can drop it in review.
 
-- **One candidate tidying**: ask a single go/no-go question, with the smell,
-  its source, and the value it brings in the option description.
-- **Several candidates**: ask one question with one option per candidate,
-  each option's description carrying its own smell/source/value — plus an
-  implicit "none of these" (the user can always decline).
+For the subset of the catalog craftCov can detect (`scripts/craftcov.py --list-detectors`), follow
+`CRAFTSMANSHIP.md`'s "Refactor First": scope craftCov to the touched file, fix one instance of every heuristic
+it finds present, and bundle all of it into one `tidy(multi):` commit. Presence (count > 0) is the decision,
+and CI's `refactor-first` gate checks the outcome mechanically.
 
-Never decide silently and never skip the ask because a candidate looks
-obvious — the catalog names *what* to consider, not *whether* it's worth it
-here, and that judgment call is the developer's.
-
-**Exception**: for the subset of the catalog craftCov can detect (`scripts/craftcov.py --list-detectors`),
-skip the ask entirely and follow `CRAFTSMANSHIP.md`'s "Refactor First"
-section instead — scope craftCov to the touched file, fix one instance of
-every heuristic it finds present, bundle all of it into one `tidy(multi):`
-commit. No judgment call needed there: presence (count > 0) *is* the
-decision, and CI's `refactor-first` gate checks the outcome mechanically.
-
-**Same exception** for cyclomatic/cognitive complexity, invariant return,
-and duplicated string literal (CG032-CG035) — `scripts/
-check_complexity_ratchet.py` (CI's `complexity` gate) checks these
-mechanically too, independent of craftCov; see CRAFTSMANSHIP.md's "The
-complexity ratchet."
+The same goes for cyclomatic/cognitive complexity, invariant return and duplicated string literal
+(CG032-CG035): `scripts/check_complexity_ratchet.py` (CI's `complexity` gate) checks them mechanically,
+independent of craftCov; see CRAFTSMANSHIP.md's "The complexity ratchet."
 
 ## Before you push
 

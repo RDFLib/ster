@@ -27,8 +27,8 @@ rm -rf .mypy_cache
 uv run mypy ster/ --no-incremental
 ```
 
-The local `scripts/ci.sh` already passes `--no-incremental` to prevent this.
-If you see it recur, confirm the flag is still present.
+The gate's mypy hook (`.pre-commit-config.yaml`) runs `uv run mypy ster/` with the cache on, so after a
+deletion or rename run the `--no-incremental` command above.
 
 ---
 
@@ -76,7 +76,7 @@ don't; here, local runs skip a file git is about to see.
 ```bash
 git ls-files --others --exclude-standard -- '*.py'
 ```
-Any output is invisible to the gate. `scripts/ci.sh` now fails pre-flight on this.
+Any output is invisible to the gate. `scripts/ci.sh` fails pre-flight on this.
 
 **Fix**:
 ```bash
@@ -87,7 +87,7 @@ git add -N path/to/new_file.py   # intent-to-add: prek sees it, contents stay un
 
 ### 4. Tests-only local runs while a static check is red
 
-**Symptom**: the three `Test (Python 3.x)` jobs pass on GitHub but the PR is
+**Symptom**: the `Test (Python 3.13)` job passes on GitHub but the PR is
 still red.
 
 **Why**: `scripts/ci.sh` aborts at the first failing stage, so a static-check
@@ -127,12 +127,10 @@ anything else means the run stopped early, whatever the last output said.
    rm -rf .mypy_cache
    bash scripts/ci.sh
    ```
-   The pre-flight ghost check + `--no-incremental` mypy make this equivalent to
-   a GitHub cold run.
+   Deleting `.mypy_cache` first, plus the pre-flight ghost check, makes this equivalent to a GitHub cold run.
 
-5. **If still diverging**: read the full GitHub Actions log — look for the
-   exact error line and the Python version. Sometimes it's a version-specific
-   issue (3.12 vs 3.13) that only shows up in the matrix run.
+5. **If still diverging**: read the full GitHub Actions log and find the exact error line. CI runs
+   Python 3.13 only, so reproduce on that version.
 
 ## Hardening rule
 
