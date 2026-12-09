@@ -12,7 +12,7 @@ from rdflib import RDF, BNode, Graph, URIRef
 from rdflib.namespace import OWL, RDFS, SKOS
 from rdflib.term import Node
 
-from ..exceptions import FileParseError
+from ..exceptions import FileParseError, UnreadStatementsError
 from ..handles import assign_handles
 from ..model import Taxonomy
 from ..provenance import literal_key, provenance
@@ -31,7 +31,17 @@ from ._cache import (
 )
 from ._format import _detect_format
 from ._from_graph import _capture_residue, _taxonomy_from_index, graph_to_taxonomy
-from ._graph_io import _DATASET_FORMATS, NativeParseError, _Index, _native_index, _parse_graph
+from ._graph_io import (
+    _DATASET_FORMATS,
+    NativeParseError,
+    _Index,
+    _native_index,
+    _parse_graph,
+    lenient_problems,
+    native_index_of_text,
+    read_skipping,
+    skipping_broken_statements,
+)
 
 _ENTITY_REGISTRIES = ("schemes", "concepts", "owl_classes", "owl_individuals", "owl_properties")
 
@@ -51,7 +61,14 @@ def _native_or_named(
     try:
         return _native_index(fmt, path, triples)
     except NativeParseError as exc:
-        raise FileParseError(path, str(exc)) from exc
+        problems = lenient_problems()
+        if problems is None:
+            raise FileParseError(path, str(exc)) from exc
+        if fmt != "turtle":
+            return None  # only Turtle is cut by statements: the other reader lists the whole file as left out
+        triples.clear()  # what the failed attempt gathered is not this file's statements
+        kept = read_skipping(path, problems)
+        return native_index_of_text(kept or "", path, triples)
 
 
 def _parse_to_taxonomy(path: Path) -> Taxonomy:
@@ -176,8 +193,13 @@ def load(
     progress_callback: Callable[[int, str], None] | None = None,
     context: list[Path] | None = None,
     unlock: Iterable[Path] = (),
+    skip_broken: bool = False,
 ) -> Taxonomy:
     """Parse an RDF file and return a fully handle-annotated Taxonomy.
+
+    With *skip_broken* a file that cannot be read is read without the statements that do not read (or, when its
+    format cannot be cut by statements, not at all), and what was left out is listed in ``load_problems``; without
+    it such a file raises :class:`~ster.exceptions.FileParseError`. A lenient load does not use the caches.
 
     *context* names further files to merge in, so the connected graph is visible. They are
     **read-only** unless named in *unlock*: an unlocked file's entities can be edited and a save
@@ -190,9 +212,19 @@ def load(
     context file still match the manifest saved with it (size, time, then content), so
     reopening a project does not read its context files again. Caching can be disabled by setting STER_NO_CACHE=1 in the environment.
     """
-    taxonomy = _load(Path(path), progress_callback, context)
+    if skip_broken:
+        with skipping_broken_statements() as problems:
+            taxonomy = _load(Path(path), progress_callback, context)
+        taxonomy.load_problems = list(problems)
+    else:
+        taxonomy = _load(Path(path), progress_callback, context)
     taxonomy.unlocked_files = set(map(Path, unlock)) & set(map(Path, context or ()))
     return taxonomy
+
+
+def _caches_are_used() -> bool:
+    """False when the caches are switched off, or the load is lenient: what it left out is for the next load to find out."""
+    return os.environ.get("STER_NO_CACHE") != "1" and lenient_problems() is None
 
 
 def _load(
@@ -205,7 +237,7 @@ def _load(
     # would show 100% while the files merged in afterwards still had to be read.
     report = _scaled(progress_callback, 0, _MAIN_SHARE) if context else progress_callback
     _report_progress(report, 0, "Starting")
-    use_cache = os.environ.get("STER_NO_CACHE") != "1"
+    use_cache = _caches_are_used()
     if context and use_cache and (merged := _load_merged_cache(path, context)) is not None:
         _report_progress(progress_callback, 100, "Loaded from cache")
         return merged
@@ -671,6 +703,7 @@ def save(taxonomy: Taxonomy, path: str | Path) -> None:
     file intact (no partial overwrite, no leftover temp file).
     """
     path = Path(path)
+    _refuse_to_drop_what_was_left_out(taxonomy, path)
     if path in taxonomy.context_files:
         patches = _patches(taxonomy, only=path)
         _commit([(p.path, p.text) for p in patches])
@@ -681,6 +714,16 @@ def save(taxonomy: Taxonomy, path: str | Path) -> None:
     patches = _patches(taxonomy) if path == taxonomy.file_path else []
     _commit([(path, _serialized(g, path)), *((p.path, p.text) for p in patches)])
     _advance_baseline(taxonomy, patches)
+
+
+def _refuse_to_drop_what_was_left_out(taxonomy: Taxonomy, path: Path) -> None:
+    """Saving writes a file from the model; a file read without some of its statements would lose them."""
+    writable = {path, *taxonomy.unlocked_files}
+    if path == taxonomy.file_path:
+        writable.add(path)
+    left_out = [p for p in taxonomy.load_problems if p.path in writable]
+    if left_out:
+        raise UnreadStatementsError(left_out[0].path, len(left_out))
 
 
 def _advance_baseline(taxonomy: Taxonomy, patches: list[_Patch]) -> None:

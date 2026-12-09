@@ -57,6 +57,7 @@ class InstalledEditor:
     command: str
 
 
+_ZED = "Zed"  # the one editor that is given a place without a flag
 CODE_EDITORS = (
     CodeEditor("code", "VS Code", ("Visual Studio Code.app/Contents/Resources/app/bin/code",)),
     CodeEditor(
@@ -130,13 +131,36 @@ def not_on_path_steps(editor: InstalledEditor) -> str:
     )
 
 
+def goto_arguments(editor: FoundEditor, path: Path, line: int, column: int) -> list[str]:
+    """The command that opens *path* at *line* and *column* in *editor*.
+
+    VS Code and the editors built on it take ``--goto file:line:column``; Zed takes ``file:line:column``.
+    """
+    place = f"{path}:{line}:{column}"
+    if editor.label == _ZED:
+        return [editor.command, place]
+    return [editor.command, "--goto", place]
+
+
+def open_at(editor: FoundEditor, path: Path, line: int, column: int) -> None:
+    """Start *editor* on *path* at *line* and *column* and return at once, as :func:`open_folder` does.
+
+    Raises ``OSError`` when the command cannot be started.
+    """
+    _start(goto_arguments(editor, path, line, column))
+
+
 def open_folder(editor: FoundEditor, folder: Path) -> None:
     """Start *editor* on *folder* and return at once; the editor's command is left to finish on its own.
 
     Raises ``OSError`` when the command cannot be started.
     """
-    process = subprocess.Popen(  # noqa: S603  # the command is one found on PATH, the folder is passed as an argument
-        [editor.command, str(folder)],
+    _start([editor.command, str(folder)])
+
+
+def _start(argv: list[str]) -> None:
+    process = subprocess.Popen(  # noqa: S603  # the command is one found on PATH, the rest are arguments ster built
+        argv,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

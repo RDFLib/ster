@@ -82,7 +82,10 @@ class _FileWatchMixin(_AppState):
 
         try:
             taxonomy = current().load(
-                self._path, context=self._context_files, unlock=self._unlocked_files
+                self._path,
+                context=self._context_files,
+                unlock=self._unlocked_files,
+                skip_broken=self._skip_broken,
             )
         except Exception as exc:  # noqa: BLE001  # any reason the file cannot be read is shown, never fatal
             self.call_from_thread(

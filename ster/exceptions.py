@@ -86,3 +86,16 @@ class FileParseError(SkostaxError, ValueError):
             type(self),
             (self.path, self.reason),
         )  # an exception with two arguments does not pickle without it
+
+
+class UnreadStatementsError(SkostaxError):
+    """*path* was read without *count* statements that did not read, so writing it would lose them."""
+
+    def __init__(self, path: Path, count: int) -> None:
+        plural = "statement" if count == 1 else "statements"
+        super().__init__(
+            f"{path.name} was opened without {count} {plural} ster could not read: "
+            "saving would delete them. Fix the file, then open it again."
+        )
+        self.path = path
+        self.count = count

@@ -242,3 +242,49 @@ def test_the_steps_name_the_editor_its_command_and_the_command_to_run(
     assert steps.startswith("VS Code is installed, but its `code` command is not on PATH")
     assert "press e again" in steps
     assert steps.endswith("    " + editor_launch.add_to_path_command(INSTALLED))
+
+
+# ── opening a file at a line ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("VS Code", ["/bin/ed", "--goto", "/p/a b/x.ttl:26:28"]),
+        ("Cursor", ["/bin/ed", "--goto", "/p/a b/x.ttl:26:28"]),
+        ("Windsurf", ["/bin/ed", "--goto", "/p/a b/x.ttl:26:28"]),
+        ("VSCodium", ["/bin/ed", "--goto", "/p/a b/x.ttl:26:28"]),
+        ("Zed", ["/bin/ed", "/p/a b/x.ttl:26:28"]),
+    ],
+)
+def test_the_place_is_given_to_each_editor_the_way_it_takes_one(
+    label: str, expected: list[str]
+) -> None:
+    editor = editor_launch.FoundEditor(label, "/bin/ed")
+
+    assert editor_launch.goto_arguments(editor, Path("/p/a b/x.ttl"), 26, 28) == expected
+
+
+@pytest.mark.parametrize(("program", "flag"), [("code", "--goto "), ("zed", "")])
+def test_open_at_starts_the_editor_with_the_file_line_and_column(
+    commands: Path, tmp_path: Path, program: str, flag: str
+) -> None:
+    command = commands / program
+    command.write_text('#!/bin/sh\nprintf \'%s\' "$*" > "$0.tmp" && /bin/mv "$0.tmp" "$0.args"\n')
+    command.chmod(0o755)
+    label = {"code": "VS Code", "zed": "Zed"}[program]
+
+    editor_launch.open_at(editor_launch.FoundEditor(label, str(command)), tmp_path / "x.ttl", 8, 6)
+
+    started = Path(f"{command}.args")
+    deadline = time.monotonic() + 10
+    while not started.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert started.read_text() == f"{flag}{tmp_path / 'x.ttl'}:8:6"
+
+
+def test_open_at_raises_when_the_command_cannot_be_started(tmp_path: Path) -> None:
+    missing = editor_launch.FoundEditor("VS Code", str(tmp_path / "no-such-command"))
+
+    with pytest.raises(OSError):
+        editor_launch.open_at(missing, tmp_path / "x.ttl", 1, 1)

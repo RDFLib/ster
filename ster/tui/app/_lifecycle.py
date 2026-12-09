@@ -18,7 +18,7 @@ from textual.widgets._header import HeaderIcon, HeaderTitle
 from textual.widgets.tree import TreeNode
 
 from ster import file_stamps
-from ster.core.ports import Progress, SourceLoader
+from ster.core.ports import FileDiagnosis, Progress, SourceLoader
 from ster.exceptions import FileParseError
 from ster.metadata_coverage import MetaProp
 from ster.model import Taxonomy
@@ -131,6 +131,12 @@ class _LifecycleMixin(_AppState):  # pylint: disable=too-many-instance-attribute
         self._needs_file = taxonomy is None and path is None and loader is None
         self._loading_from_file = taxonomy is None and not self._needs_file
         self._loading_spinner_frame = 0
+        self._skip_broken = (
+            False  # the person chose to open the project without the statements that do not read
+        )
+        self._diagnoses: list[
+            FileDiagnosis
+        ] = []  # the files found at fault, as the window last declared them
         self._opening_agent = False
         self._loading_spinner_ticks = 0
         self._loading_step: tuple[str, int, str] | None = None
@@ -335,6 +341,8 @@ class _LifecycleMixin(_AppState):  # pylint: disable=too-many-instance-attribute
             self.call_from_thread(self._show_load_error, exc)
             return
         self.call_from_thread(self._finish_loading, taxonomy)
+        if taxonomy.load_problems:
+            self.call_from_thread(self._say_what_was_left_out)
         if notice:
             self.call_from_thread(self.notify, notice, severity="warning")
 
@@ -351,6 +359,7 @@ class _LifecycleMixin(_AppState):  # pylint: disable=too-many-instance-attribute
             progress=progress,
             context=self._context_files,
             unlock=self._unlocked_files,
+            skip_broken=self._skip_broken,
         ), None
 
     def action_refetch(self) -> None:
@@ -438,6 +447,8 @@ class _LifecycleMixin(_AppState):  # pylint: disable=too-many-instance-attribute
             self._loading_spinner_timer.stop()
             self._loading_spinner_timer = None
         self._set_loading_message(f"{self._load_failure(exc)}\n\nPress q to quit.")
+        if self.is_running and self._loader is None and self._path is not None:
+            self._declare_load_failure()  # every file at fault, with the repairs that are sure and a way out
 
     def _load_failure(self, exc: Exception) -> str:
         """What a failed load says: the file that cannot be read, which may be one read with the file opened."""
@@ -701,7 +712,12 @@ class _LifecycleMixin(_AppState):  # pylint: disable=too-many-instance-attribute
             return
         self._flush_save()
         self._swap_in_reloaded(
-            current().load(self._path, context=self._context_files, unlock=self._unlocked_files)
+            current().load(
+                self._path,
+                context=self._context_files,
+                unlock=self._unlocked_files,
+                skip_broken=self._skip_broken,
+            )
         )
 
     def _swap_in_reloaded(self, taxonomy: Taxonomy, *, keep_detail: bool = False) -> None:

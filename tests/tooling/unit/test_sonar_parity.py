@@ -276,3 +276,17 @@ def test_the_findings_above_are_judged_in_product_code_only():
     assert findings_for("tests/x.py", source, {1}) == []
     assert findings_for("ster/x.py", source, {1}) != []
     assert findings_for("ster/x.py", source, {5}) == []  # and only on lines the change touched
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        ("def f(a, b):\n    return a\n", 1),
+        ("def f(a, b):  # NOSONAR - the port's signature\n    return a\n", 0),
+        ("def f(a,\n      b):  # NOSONAR - the port's signature\n    return a\n", 0),
+        ("def f(a,  # NOSONAR - a\n      b):\n    return a\n", 1),  # only the line it is on
+    ],
+)
+def test_a_finding_on_a_line_marked_nosonar_is_not_reported(source, found):
+    path = "ster/x.py"
+    assert len(findings_for(path, source, touched={1, 2, 3})) == found

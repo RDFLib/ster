@@ -9,8 +9,12 @@ callers (e.g. format conversion) that need one directly."""
 
 from __future__ import annotations
 
+import io
 import re
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import IO
 
@@ -18,7 +22,9 @@ from rdflib import RDF, BNode, Dataset, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDFS, XSD
 from rdflib.term import Node
 
+from ster import syntax_repair
 from ster.exceptions import FileParseError
+from ster.model import LoadProblem
 
 from ._format import _SNIFF_BYTES, _detect_format, _sniff_format
 
@@ -26,6 +32,8 @@ _Index = tuple[dict[str, list[tuple[Node, Node]]], dict[str, list[str]], set[str
 _Iris = dict[
     str, URIRef
 ]  # the URIRef already made for an IRI, so each distinct IRI is built once per parse
+_TURTLE = "turtle"
+_UTF8 = "utf-8"
 _OX_FORMATS = {"turtle": "TURTLE", "nt": "N_TRIPLES", "xml": "RDF_XML"}
 _DATASET_FORMATS = {"trig"}
 
@@ -295,14 +303,117 @@ def _graph_index(g: Graph) -> _Index:
     return index, subjects_by_type, class_refs
 
 
+# While a load is lenient, a file that does not read is read without the statements that do not, and they are
+# listed here instead of stopping the load. A ContextVar, so the reading functions need no extra argument.
+_LENIENT: ContextVar[list[LoadProblem] | None] = ContextVar("ster_lenient_load", default=None)
+
+
+@contextmanager
+def skipping_broken_statements() -> Iterator[list[LoadProblem]]:
+    """Within it a file that cannot be read is read without its broken statements; they are added to the list."""
+    problems: list[LoadProblem] = []
+    token = _LENIENT.set(problems)
+    try:
+        yield problems
+    finally:
+        _LENIENT.reset(token)
+
+
+def lenient_problems() -> list[LoadProblem] | None:
+    """The list the broken statements go to while a load is lenient, None when it is not."""
+    return _LENIENT.get()
+
+
+def turtle_issue(text: str) -> syntax_repair.SyntaxIssue | None:
+    """None when *text* reads as Turtle, else where it stops and the parser's own words for it."""
+    import pyoxigraph  # noqa: PLC0415
+
+    try:
+        # Reading every statement is what finds the error; none is kept.
+        deque(
+            pyoxigraph.parse(
+                io.BytesIO(text.encode(_UTF8)), format=pyoxigraph.RdfFormat.TURTLE, lenient=True
+            ),
+            maxlen=0,
+        )
+    except SyntaxError as exc:
+        return syntax_repair.SyntaxIssue(
+            exc.lineno or 1, exc.offset or 1, str(exc.msg), exc.end_offset
+        )
+    return None
+
+
+def read_skipping(path: Path, problems: list[LoadProblem]) -> str | None:
+    """The text of *path* without the statements that do not read, which are added to *problems*.
+
+    None when the file is not Turtle: its statements cannot be told apart by their full stops, so the whole
+    file is listed as left out.
+    """
+    text = path.read_text(encoding=_UTF8, errors="replace")
+    try:
+        is_turtle = _detect_format(path) == _TURTLE
+    except ValueError:
+        is_turtle = False
+    if not is_turtle:
+        problems.append(
+            LoadProblem(
+                path,
+                1,
+                text.count("\n") + 1,
+                1,
+                "the file does not read, and its format cannot be read statement by statement",
+                whole_file=True,
+            )
+        )
+        return None
+    kept = syntax_repair.skip_broken(text, turtle_issue)
+    for index, skip in enumerate(kept.skips):
+        last = index == len(kept.skips) - 1
+        problems.append(
+            LoadProblem(
+                path,
+                skip.first_line,
+                skip.last_line,
+                skip.issue.column,
+                skip.issue.message,
+                to_end=last and not kept.complete,
+            )
+        )
+    return kept.text
+
+
+def native_index_of_text(
+    text: str, path: Path, triples: list[tuple[Node, Node, Node]] | None
+) -> tuple[_Index, Graph]:
+    """The Turtle *text*, read as the file *path* would be, in Rust."""
+    indexed, prefixes = _native_index_from_stream(
+        io.BytesIO(text.encode(_UTF8)), "TURTLE", path.absolute().as_uri(), triples
+    )
+    return indexed, _bindings_graph(prefixes)
+
+
 def _parse_graph(path: Path) -> Graph:
-    """Parse *path* into a Graph; a file that cannot be read raises :class:`FileParseError` naming it."""
+    """Parse *path* into a Graph; a file that cannot be read raises :class:`FileParseError` naming it.
+
+    While a load is lenient the broken statements are left out and listed instead.
+    """
     try:
         return _parse_sniffing(path)
     except Exception as exc:
         if isinstance(exc, OSError):
             raise  # a file that is not there, or not allowed, is not a syntax error
-        raise FileParseError(path, _reason_for(path, exc)) from exc
+        problems = _LENIENT.get()
+        if problems is None:
+            raise FileParseError(path, _reason_for(path, exc)) from exc
+        return _graph_without_the_broken(path, problems)
+
+
+def _graph_without_the_broken(path: Path, problems: list[LoadProblem]) -> Graph:
+    graph = Graph()
+    kept = read_skipping(path, problems)
+    if kept is not None:
+        graph.parse(data=kept, format=_TURTLE, publicID=path.absolute().as_uri())
+    return graph
 
 
 def _parse_sniffing(path: Path) -> Graph:

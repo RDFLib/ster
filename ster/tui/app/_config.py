@@ -281,8 +281,8 @@ class _ConfigMixin(_AppState):
 
     def _make_service(self, taxonomy: Taxonomy, path: Path | None):  # type: ignore[no-untyped-def]
         """Build the TaxonomyService when editing a real file (None = read-only)."""
-        if path is None:
-            return None
+        if path is None or any(problem.path == path for problem in taxonomy.load_problems):
+            return None  # read-only: a file read without some of its statements must not be written
         from ster import graph_layout
         from ster.core.service import TaxonomyService
         from ster.core.validation import SkosValidatorAdapter

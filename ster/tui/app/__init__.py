@@ -103,6 +103,7 @@ from ._rebuild import _RebuildMixin
 from ._row_actions import _RowActionsMixin
 from ._shacl import _ShaclMixin
 from ._source import _SourceMixin
+from ._syntax_problems import _SyntaxProblemsMixin
 from ._tree_build import _TreeBuildMixin
 from ._tree_events import _TreeEventsMixin
 from ._tree_widget import OntologyTree
@@ -135,6 +136,7 @@ class OntologyApp(
     _RebuildMixin,
     _BusySaveMixin,
     _ProblemsMixin,
+    _SyntaxProblemsMixin,
     _FileWatchMixin,
     _RowActionsMixin,
     _ContextMenuMixin,

@@ -9,7 +9,6 @@ from typing import Final
 from .. import project_tools
 from ..choice_modal import ChoiceModal
 from ..uri_modal import UriModal
-from ._constants import _READ_ONLY_MESSAGE
 from ._state import _AppState
 
 _WARNING: Final = "warning"
@@ -25,7 +24,7 @@ class _ProjectToolsMixin(_AppState):
         """File ▸ Save a copy as… → ask for a name next to the file; the format follows the extension."""
         path = self._path
         if path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_WARNING)
+            self.notify(self._read_only_message(), severity=_WARNING)
             return
 
         def _on_name(destination: str | None) -> None:
@@ -55,7 +54,7 @@ class _ProjectToolsMixin(_AppState):
         """Check ▸ Create CI workflow → write the GitHub Actions workflow beside the file; never overwrites."""
         path = self._path
         if path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_WARNING)
+            self.notify(self._read_only_message(), severity=_WARNING)
             return
         self._run_tool(lambda: project_tools.current().create_ci_workflow(path.parent))
 

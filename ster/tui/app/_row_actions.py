@@ -15,7 +15,7 @@ from ..context_menu import ContextMenu
 from ..detail_view import DetailRow
 from ..edit_modal import EditModal
 from ..uri_modal import UriModal
-from ._constants import _CONTEXT_MENU_SELECTOR, _READ_ONLY_MESSAGE
+from ._constants import _CONTEXT_MENU_SELECTOR
 from ._state import _AppState
 
 _LIT_WARNING: Final = "warning"
@@ -55,7 +55,7 @@ class _RowActionsMixin(_AppState):
         # overview edits the primary scheme via meta["target_uri"]).
         uri, path = field.meta.get("target_uri") or self._detail_uri, self._path
         if self._service is None or uri is None or path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         # Entities merged from a context file belong to another file; naming it is
         # the difference between "you can't" and "you can, over there".
@@ -120,7 +120,7 @@ class _RowActionsMixin(_AppState):
         — one Tab/arrow back to the detail pane; on cancel it stays on the edited row."""
         uri, path = self._detail_uri, self._path
         if self._service is None or uri is None or path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         command = edits.direct_command(delete_field, uri, path)
         if command is None:
@@ -160,7 +160,7 @@ class _RowActionsMixin(_AppState):
             return
         uri, path = self._detail_uri, self._path
         if self._service is None or uri is None or path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         if action == "edit_property":  # the field names the property (not the shown class)
             self._open_property_edit(field.meta.get("uri", ""), path)

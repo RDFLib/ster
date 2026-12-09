@@ -363,7 +363,14 @@ def findings_for(path: str, source: str, touched: set[int]) -> list[str]:
             listed_iteration,
         ):
             out.extend(f"{path}:{n}: {m}" for n, m in check(tree) if n in touched)
-    return out
+    return [found for found in out if not _suppressed(found, source)]
+
+
+def _suppressed(finding: str, source: str) -> bool:
+    """True when the line a ``path:line: message`` finding names carries ``NOSONAR``, as Sonar reads it."""
+    lines = source.splitlines()
+    number = int(finding.split(":", 2)[1])
+    return 0 < number <= len(lines) and "NOSONAR" in lines[number - 1]
 
 
 def main(argv: list[str] | None = None) -> int:

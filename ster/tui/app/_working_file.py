@@ -17,7 +17,6 @@ from ster.session_files import SessionFiles, SessionFilesError
 from ster.working_file import WorkingFileError
 
 from ..working_file_chip import WorkingFileChip, WorkingFileMenu
-from ._constants import _READ_ONLY_MESSAGE
 from ._state import _AppState
 
 _LIT_WARNING: Final = "warning"
@@ -59,7 +58,7 @@ class _WorkingFileMixin(_AppState):
     def action_working_file(self) -> None:
         """Open the drop-down (the ``f`` binding, and the chip's own click)."""
         if self._path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         files = self.session_files()
         if files is None or len(files.paths) < _MIN_FILES_TO_SWITCH:

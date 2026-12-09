@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Protocol
 
+from .. import syntax_repair
 from ..model import Taxonomy
 from ..validator import ValidationIssue
 
@@ -30,6 +31,21 @@ class Persistence(Protocol):  # noqa: V102  # adapters implement it
     def save(self, taxonomy: Taxonomy, path: Path) -> None: ...  # noqa: V105  # adapters implement it
 
 
+@dataclass(frozen=True)
+class FileDiagnosis:
+    """A file of a project that cannot be read: what stops it, and what ster is sure how to repair.
+
+    *original* is the file as it is; ``repaired.text`` is it after the repairs (the same text when there are none).
+    Only an *editable* file is ever given repairs.
+    """
+
+    path: Path
+    editable: bool
+    issue: syntax_repair.SyntaxIssue
+    original: str
+    repaired: syntax_repair.Repaired
+
+
 class TaxonomyRepository(Persistence, Protocol):  # noqa: V102  # adapters implement it
     """Where taxonomies are read from and written to: the core never names a file, a format or a cache.
 
@@ -43,8 +59,18 @@ class TaxonomyRepository(Persistence, Protocol):  # noqa: V102  # adapters imple
         progress: Callable[[int, str], None] | None = None,  # noqa: V107  # adapters implement it
         context: list[Path] | None = None,  # noqa: V107  # adapters implement it
         unlock: Sequence[Path] = (),  # noqa: V107  # adapters implement it
+        skip_broken: bool = False,  # noqa: V107  # adapters implement it
     ) -> Taxonomy:
-        """The taxonomy at *path*, with the *context* files merged in, read-only unless named in *unlock*; *progress* hears (percent, step)."""
+        """The taxonomy at *path*, with the *context* files merged in, read-only unless named in *unlock*; *progress* hears (percent, step).
+
+        With *skip_broken* a file that does not read is read without its broken statements, listed in ``load_problems``.
+        """
+
+    def diagnose(self, path: Path, context: list[Path] | None = None) -> list[FileDiagnosis]:  # noqa: V105  # adapters implement it
+        """Every file of the project that does not read, the editable one first, with the repairs that are sure."""
+
+    def write_repaired(self, path: Path, text: str) -> Path:  # noqa: V105  # adapters implement it
+        """Keep *path* as a backup beside it, write *text* in its place, and return the backup's path."""
 
 
 class TaxonomyGraphs(Protocol):  # noqa: V102  # adapters implement it

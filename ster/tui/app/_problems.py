@@ -7,7 +7,7 @@ from textual.widgets import Tree
 from ster.core.service import CommandResult
 
 from .. import lint, plugin_screens
-from ._constants import _DETAIL_SELECTOR, _READ_ONLY_MESSAGE, _TREE_SELECTOR
+from ._constants import _DETAIL_SELECTOR, _TREE_SELECTOR
 from ._state import _AppState
 
 _IN_MEMORY_TAG = (
@@ -92,6 +92,11 @@ class _ProblemsMixin(_AppState):
     def action_problems(self) -> None:
         """Reopen the Problems worklist, re-scanning first so resolved errors drop off;
         notify when there is nothing left to fix."""
+        if (
+            self.tax.load_problems
+        ):  # statements were left out so the project could be opened: they come first
+            self._show_declaration_for_the_list()
+            return
         self._invalidate_lint()
         errors = self._blocking_errors()
         if errors:
@@ -113,7 +118,7 @@ class _ProblemsMixin(_AppState):
         fixes = lint.current().fixes
 
         if self._path is None:
-            return _READ_ONLY_MESSAGE
+            return self._read_only_message()
         commands = fixes.commands_for(issue, self.tax, self._path, choice)
         if not commands:
             return "Nothing to apply for this fix."
@@ -123,7 +128,7 @@ class _ProblemsMixin(_AppState):
         """Execute fix *commands* via the service — no UI rebuild (the modal is on top;
         the panes refresh when it closes). Returns the first failure's message, else None."""
         if self._service is None or self._path is None:
-            return _READ_ONLY_MESSAGE
+            return self._read_only_message()
         for command in commands:
             result = self._service.execute(command, persist=False)  # type: ignore[arg-type]
             if not result.ok:

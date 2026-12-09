@@ -12,7 +12,7 @@ from .. import data, detail, edits, lint, uri_edit
 from ..context_menu import ContextMenu
 from ..picker_modal import PickerModal
 from ..uri_modal import UriModal
-from ._constants import _CONTEXT_MENU_SELECTOR, _PROP_CREATE_ACTIONS, _PROP_MENU, _READ_ONLY_MESSAGE
+from ._constants import _CONTEXT_MENU_SELECTOR, _PROP_CREATE_ACTIONS, _PROP_MENU
 from ._helpers import _parse_add_prop
 from ._state import _AppState
 
@@ -150,7 +150,7 @@ class _ContextMenuMixin(_AppState):
     def _rename_entity(self, uri: str) -> None:
         """Open a modal to rename *uri* (cascades across every reference)."""
         if self._service is None or self._path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         path = self._path
         field = DetailField("uri", "URI", uri, editable=True, meta={"type": "uri"})

@@ -248,6 +248,25 @@ class ConceptScheme:  # pylint: disable=too-many-instance-attributes  # a record
         return self.local_name
 
 
+@dataclass(frozen=True)
+class LoadProblem:
+    """Something ster could not read in *path* and left out, so that the rest of the project could be opened.
+
+    *first_line* to *last_line* are the lines of the statement that did not read (every line when the whole file
+    was left out), *column* is where the parser stopped, *message* is its own words. *to_end* says that no full
+    stop could be found after the error, so everything from the first line to the end of the file is left out;
+    *whole_file* that the file is in a format whose statements ster cannot tell apart, so none of it is read.
+    """
+
+    path: Path
+    first_line: int
+    last_line: int
+    column: int
+    message: str
+    to_end: bool = False
+    whole_file: bool = False
+
+
 @dataclass
 class Taxonomy:  # pylint: disable=too-many-instance-attributes  # a record: one field per fact the ontology states
     schemes: dict[str, ConceptScheme] = field(default_factory=dict)  # uri → scheme
@@ -313,6 +332,8 @@ class Taxonomy:  # pylint: disable=too-many-instance-attributes  # a record: one
     context_residue: dict[Path, list[tuple]] = field(
         default_factory=dict, compare=False, repr=False
     )
+    # What a lenient load left out so the rest could be read: a statement that did not read, or a whole file.
+    load_problems: list[LoadProblem] = field(default_factory=list, compare=False, repr=False)
     # Context files the person has unlocked: an entity one of them defines can be edited, and a
     # save writes the file. Every other context file is locked: read-only, never written.
     unlocked_files: set[Path] = field(default_factory=set, compare=False, repr=False)

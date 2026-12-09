@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..core.ports import TaxonomyRepository
+from ..core.ports import FileDiagnosis, TaxonomyRepository
 from ..model import Taxonomy
 
 NOT_INSTALLED = "no taxonomy repository is installed: the composition root installs one."
@@ -23,6 +23,12 @@ class NoRepository:
         raise RuntimeError(NOT_INSTALLED)
 
     def save(self, _taxonomy: Taxonomy, _path: Path) -> None:
+        raise RuntimeError(NOT_INSTALLED)
+
+    def diagnose(self, *_args: Any, **_options: Any) -> list[FileDiagnosis]:
+        raise RuntimeError(NOT_INSTALLED)
+
+    def write_repaired(self, _path: Path, _text: str) -> Path:
         raise RuntimeError(NOT_INSTALLED)
 
 

@@ -21,6 +21,7 @@ exhaustive_ignores =
     editor_launch
     editor_extension
     reload_notice
+    syntax_repair
     lint_lines
     ask
     dependencies

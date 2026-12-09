@@ -5,7 +5,6 @@ from __future__ import annotations
 from textual.css.query import NoMatches
 from textual.widgets import Static
 
-from ._constants import _READ_ONLY_MESSAGE
 from ._state import _AppState
 
 
@@ -76,7 +75,7 @@ class _BusySaveMixin(_AppState):
         rather than stranded on a row that no longer exists.
         """
         if self._service is None or self._path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity="warning")
+            self.notify(self._read_only_message(), severity="warning")
             return
         created = select is not None and select not in self._uri_nodes
         result = self._service.execute(command, persist=False)  # type: ignore[arg-type]

@@ -16,3 +16,17 @@ STRAY = (
     + 'ex:B a owl:Class ; rdfs:label "Café — 40 hab/km² et moins de 2 500 habitants"@fr .\n'
     + "\nex:\n\nex:C a owl:Class .\n"
 )
+
+# The mistakes a project folder can hold, by what the feature file calls them: the whole text of the file.
+MISTAKES = {
+    'a stray "ex:" alone on a line': STRAY,
+    "a full stop missing before the next class": (
+        PREFIXES + 'ex:A a owl:Class ; rdfs:label "A"@en\n\nex:B a owl:Class .\n'
+    ),
+    'the name "ex:a/b" where a name is expected': (
+        PREFIXES + "ex:A a owl:Class .\nex:a/b a owl:Class .\n"
+    ),
+    'the prefix "dc:" used and not declared': (PREFIXES + 'ex:A a owl:Class ; dc:title "x" .\n'),
+    "a literal that is never closed": PREFIXES + 'ex:A ex:p "abc .\nex:B a owl:Class .\n',
+}
+KEPT = 'ex:Kept a owl:Class ; rdfs:label "Kept"@en .\n'

@@ -12,7 +12,7 @@ from ..choice_modal import ChoiceModal
 from ..edit_modal import EditModal
 from ..picker_modal import PickerModal
 from ..uri_modal import UriModal
-from ._constants import _PROP_MENU, _READ_ONLY_MESSAGE
+from ._constants import _PROP_MENU
 from ._helpers import _prop_section_key
 from ._state import _AppState
 
@@ -80,7 +80,7 @@ class _EditingModalsMixin(_AppState):
 
         path = self._path
         if self._service is None or path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         base = uri_edit.mint_base(self.tax, "create_owl_property", detail.OVERVIEW_URI)
         modal_title = _PROP_MENU[prop_type][3]
@@ -112,7 +112,7 @@ class _EditingModalsMixin(_AppState):
 
         path = self._path
         if self._service is None or path is None:
-            self.notify(_READ_ONLY_MESSAGE, severity=_LIT_WARNING)
+            self.notify(self._read_only_message(), severity=_LIT_WARNING)
             return
         base = uri_edit.mint_base(self.tax, "create_owl_property", detail.OVERVIEW_URI)
         classes = sorted(
