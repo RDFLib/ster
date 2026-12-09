@@ -41,13 +41,27 @@ These are repository settings, not code, so they are for a maintainer to decide:
 
 ## SonarQube: what it has flagged, so it is not written again
 
-SonarQube reads PR code only through its decoration comment (counts, not the issues), so the list below
-grows from what a person sees on the dashboard. Add a line each time one is found.
+SonarQube reaches a PR only as a count ("N new issues"); the issues are behind a login. To read them all at
+once, with a personal token (My Account > Security) in your shell:
+
+    SONAR_TOKEN=... python3 scripts/sonar_issues.py <pr number>
+
+(inside a Claude Code session, prefix it with `!` so the list lands in the conversation). Fix every issue in
+one push.
+
+`scripts/check_sonar_parity.py` (CI, `scripts/ci.sh`, pre-commit) reproduces the findings below on the lines a
+change adds, in `ster/`. Each time Sonar flags something new: add a row here, add its check there, and add the
+case to `tests/tooling/unit/test_sonar_parity.py` so it never comes back.
 
 | Rule | What it flags | Write instead |
 |---|---|---|
 | malformed suppression comment | `# noqa: BLE001 - reason` | `# noqa: BLE001  # reason`: the code, then a second `#` for the reason |
 | duplicated string literal (S1192) | a string repeated three times in one function | a module constant (the complexity ratchet flags the same thing) |
+| `dataclasses.replace(...)` (S5886, S5655) | Sonar types its result as `DataclassInstance` | build the dataclass with its constructor |
+| nested conditional expression (S3358) | `a if b else (c if d else e)` | an `if` statement; or an early variable |
+| unused parameter (S1172) | a parameter the body never reads, even in a null-object or an implementation of a protocol | name it `_name`, or drop it; a body of only `...` is exempt; a keyword the caller passes: `# NOSONAR - the <interface> passes it` |
+| duplicated literal across a file (S1192) | the same string 3+ times anywhere in a file, not only in one function | a module constant; the complexity ratchet counts per function and misses this |
+| unnecessary `list()` (S7504) | `for x in list(y)` | loop over `y`; if the loop removes from `y`, collect what to remove first with a comprehension |
 | hard-coded address (rule number not recorded) | `"http://127.0.0.1"` as a default | keep it, with `# NOSONAR - local-only address, not a network destination` |
 
 A changed line is a line to prove: the patch-coverage, behaviour-coverage and mutation gates read a

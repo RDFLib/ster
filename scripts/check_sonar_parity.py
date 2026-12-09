@@ -21,6 +21,7 @@ from pathlib import Path
 from gitdiff import base_ref_parser, changed_lines, git
 
 ROOTS = ("ster", "scripts", "tests", "agent-app")
+PRODUCT = "ster/"  # the code Sonar judges for the findings below
 
 # S7632: the reason after a code is part of the syntax Sonar parses; it belongs after a second '#'.
 _SUPPRESSION_REASON = re.compile(
@@ -133,15 +134,6 @@ def repeated_ranges(tree: ast.AST) -> Iterator[tuple[int, int, str]]:
             yield node.lineno, end, "a repeated range under IGNORECASE (S5869)"
 
 
-def nested_conditionals(tree: ast.AST) -> Iterator[tuple[int, str]]:
-    """``(line, message)`` for each ``a if c else b if d else e``: a conditional expression inside another."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.IfExp) and any(
-            isinstance(n, ast.IfExp) for n in (node.body, node.orelse)
-        ):
-            yield node.lineno, "extract this nested conditional expression (S3358)"
-
-
 _REGEX_CALLS = {"compile", "match", "search", "fullmatch", "sub", "findall", "finditer", "split"}
 _CLASS_ITEM = re.compile(r"\\x[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\\[sSdDwW]|\\.|.", re.DOTALL)
 _SPACE = {chr(c) for c in range(0x300) if chr(c).isspace()}
@@ -217,6 +209,134 @@ def overlapping_classes(tree: ast.AST) -> Iterator[tuple[int, str]]:
                 break
 
 
+# ── what Sonar flagged in this repo's own pull requests, one check each ────────────────────────────────
+
+
+def _is_dataclasses_replace(call: ast.Call) -> bool:
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id == "replace"
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == "replace"
+        and _name(func.value) == "dataclasses"
+    )
+
+
+def dataclass_replace(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """``(line, message)`` for each ``dataclasses.replace(...)``: Sonar types its result as DataclassInstance."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _is_dataclasses_replace(node):
+            yield (
+                node.lineno,
+                (
+                    "dataclasses.replace returns a DataclassInstance to Sonar; build the dataclass directly (S5886)"
+                ),
+            )
+
+
+def nested_conditionals(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """``(line, message)`` for a conditional expression inside another one."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.IfExp):
+            continue
+        inner = [n for part in (node.test, node.body, node.orelse) for n in ast.walk(part)]
+        if any(isinstance(n, ast.IfExp) for n in inner):
+            yield (
+                node.lineno,
+                "a conditional expression inside another: make it an if statement (S3358)",
+            )
+
+
+def _is_stub(body: list[ast.stmt]) -> bool:
+    """A body Sonar does not read parameters from: nothing but ``...``, ``pass``, a docstring or a raise."""
+    for stmt in body:
+        if isinstance(stmt, ast.Pass | ast.Raise):
+            continue
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
+            continue
+        return False
+    return True
+
+
+def unused_parameters(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """``(line, message)`` for a named parameter its function never reads (``_name`` and ``self`` are exempt)."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or _is_stub(node.body):
+            continue
+        read = {n.id for stmt in node.body for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+        params = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+        for param in params:
+            if (
+                param.arg not in read
+                and param.arg not in ("self", "cls")
+                and not param.arg.startswith("_")
+            ):
+                yield (
+                    param.lineno,
+                    f"parameter '{param.arg}' is never used: remove it, or name it _{param.arg} (S1172)",
+                )
+
+
+_LITERAL_MIN, _LITERAL_REPEATS = 5, 3
+
+
+def _docstring_nodes(tree: ast.AST) -> set[int]:
+    found: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            first = node.body[0] if node.body else None
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                found.add(id(first.value))
+    return found
+
+
+def repeated_literals(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """``(line, message)`` for each string used three or more times in the file, anywhere in it.
+
+    Sonar counts across the whole file, not per function, so a literal spread over four methods is flagged
+    although no function repeats it.
+    """
+    skip = _docstring_nodes(tree)
+    where: dict[str, list[int]] = {}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in skip
+            and len(node.value) >= _LITERAL_MIN
+        ):
+            where.setdefault(node.value, []).append(node.lineno)
+    for value, lines in where.items():
+        if len(lines) >= _LITERAL_REPEATS:
+            for line in sorted(lines):
+                yield (
+                    line,
+                    f"the string {value!r} appears {len(lines)} times in the file: use a constant (S1192)",
+                )
+
+
+def listed_iteration(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """``(line, message)`` for ``for x in list(y)``: an unnecessary copy, unless the loop changes *y*."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.For | ast.comprehension):
+            continue
+        it = node.iter
+        if (
+            isinstance(it, ast.Call)
+            and _name(it.func) == "list"
+            and len(it.args) == 1
+            and not it.keywords
+        ):
+            yield (
+                it.lineno,
+                (
+                    "list() on something already iterable (S7504); if the loop changes it, collect what to change "
+                    "first with a comprehension and loop over that"
+                ),
+            )
+
+
 def findings_for(path: str, source: str, touched: set[int]) -> list[str]:
     """Every finding on the *touched* lines of one file, as ``path:line: message``."""
     out = [f"{path}:{n}: {m}" for n, m in token_findings(source, touched)]
@@ -230,6 +350,18 @@ def findings_for(path: str, source: str, touched: set[int]) -> list[str]:
     )
     for check in (nested_conditionals, overlapping_classes):
         out.extend(f"{path}:{n}: {m}" for n, m in check(tree) if n in touched)
+
+    if path.startswith(
+        PRODUCT
+    ):  # Sonar did not judge the tests: their fixtures and repeated names pass
+        for check in (
+            dataclass_replace,
+            nested_conditionals,
+            unused_parameters,
+            repeated_literals,
+            listed_iteration,
+        ):
+            out.extend(f"{path}:{n}: {m}" for n, m in check(tree) if n in touched)
     return out
 
 

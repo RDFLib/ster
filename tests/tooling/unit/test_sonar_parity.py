@@ -12,17 +12,23 @@ import pytest
 
 from scripts.check_sonar_parity import (
     comment_findings,
+    dataclass_replace,
     findings_for,
+    listed_iteration,
     nested_conditionals,
     overlapping_classes,
     pattern_findings,
     redundant_exceptions,
+    repeated_literals,
     repeated_ranges,
+    unused_parameters,
 )
 
 HASH = "#"
 DASH = "—"
 RUN = "\\s*"
+_SOURCE, _LINES = "source", "lines"
+_SOURCE_LINES = (_SOURCE, _LINES)
 PLUS_RUN = "\\s+"
 NOQA = f"{HASH} noqa:"
 INLINE_FLAG = "(?" + "i)"
@@ -135,7 +141,7 @@ def test_a_file_that_does_not_parse_is_not_a_crash():
 )
 def test_a_nested_conditional_expression_is_found(source):
     assert [m for _, m in nested_conditionals(ast.parse(source))] == [
-        "extract this nested conditional expression (S3358)"
+        "a conditional expression inside another: make it an if statement (S3358)"
     ]
 
 
@@ -178,3 +184,93 @@ def test_only_the_pattern_of_a_regex_call_is_read():
     assert not _overlaps('label = "[error]"')
     assert not _overlaps('print("[hello]")')
     assert _overlaps('re.sub(r"[aa]", "", text)') == [1]
+
+
+# ── findings Sonar raised on this repo's own pull requests ───────────────────────────────────────────
+
+
+def _lines(check, source):
+    return [line for line, _message in check(ast.parse(source))]
+
+
+def test_dataclasses_replace_is_found_by_either_spelling():
+    named = "from dataclasses import replace\ndef f(x):\n    return replace(x, a=1)\n"
+    dotted = "import dataclasses\ndef f(x):\n    return dataclasses.replace(x, a=1)\n"
+    other = "def f(x):\n    return x.replace('a', 'b')\n"
+
+    assert (_lines(dataclass_replace, named), _lines(dataclass_replace, dotted)) == ([3], [3])
+    assert _lines(dataclass_replace, other) == []  # str.replace is not dataclasses.replace
+
+
+@pytest.mark.parametrize(
+    _SOURCE_LINES,
+    [
+        ("x = a if b else (c if d else e)\n", [1]),
+        ("x = (a if b else c) if d else e\n", [1]),
+        ("x = a if (b if c else d) else e\n", [1]),
+        ("x = a if b else c\n", []),
+        ("x = [a if b else c for d in e]\n", []),
+    ],
+)
+def test_a_conditional_expression_inside_another_is_found(source, lines):
+    assert _lines(nested_conditionals, source) == lines
+
+
+@pytest.mark.parametrize(
+    _SOURCE_LINES,
+    [
+        ("def f(a, b):\n    return a\n", [1]),
+        ("def f(a, *, b):\n    return a\n", [1]),
+        ("def f(a, b):\n    return a + b\n", []),
+        ("def f(self, a):\n    return a\n", []),  # self is the instance, read or not
+        ("def f(a, _b):\n    return a\n", []),  # an underscore says it is meant
+        ("def f(a, b): ...\n", []),  # a stub names parameters for its implementers
+        ("def f(a, b):\n    '''doc'''\n    raise NotImplementedError\n", []),
+        (
+            "def f(a, b):\n    return []\n",
+            [1, 1],
+        ),  # a body that returns something does read nothing
+    ],
+)
+def test_a_parameter_the_function_never_reads_is_found(source, lines):
+    assert _lines(unused_parameters, source) == lines
+
+
+def test_a_literal_used_three_times_in_a_file_is_found_on_every_line():
+    source = "def a():\n    return 'a-long-name'\ndef b():\n    return 'a-long-name'\nX = 'a-long-name'\n"
+
+    assert _lines(repeated_literals, source) == [2, 4, 5]
+
+
+@pytest.mark.parametrize(
+    _SOURCE,
+    [
+        "a = 'long-name'\nb = 'long-name'\n",  # twice is allowed
+        "a = 'abc'\nb = 'abc'\nc = 'abc'\n",  # under five characters is not counted
+        "def f():\n    '''same doc'''\ndef g():\n    '''same doc'''\ndef h():\n    '''same doc'''\n",
+    ],
+)
+def test_a_short_or_twice_used_literal_or_a_docstring_is_not_found(source):
+    assert _lines(repeated_literals, source) == []
+
+
+@pytest.mark.parametrize(
+    _SOURCE_LINES,
+    [
+        ("for x in list(y):\n    pass\n", [1]),
+        ("z = [x for x in list(y)]\n", [1]),
+        ("for x in y:\n    pass\n", []),
+        ("for x in list(y, z):\n    pass\n", []),
+        ("for x in sorted(y):\n    pass\n", []),
+    ],
+)
+def test_a_copy_made_only_to_be_iterated_is_found(source, lines):
+    assert _lines(listed_iteration, source) == lines
+
+
+def test_the_findings_above_are_judged_in_product_code_only():
+    source = "def f(a, b):\n    return a\n"
+
+    assert findings_for("tests/x.py", source, {1}) == []
+    assert findings_for("ster/x.py", source, {1}) != []
+    assert findings_for("ster/x.py", source, {5}) == []  # and only on lines the change touched
