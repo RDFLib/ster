@@ -16,6 +16,7 @@ from ..viz import (
     _label_for,  # noqa: F401  (re-exported for potential callers)
     _local,
 )
+from ._namespaces import node_namespace
 
 _LIT_OBJECTPROPERTY: Final = "ObjectProperty"
 _LIT_CLASS: Final = "class"
@@ -49,6 +50,7 @@ def _add_node(
                 "detail": detail or {},
                 "readOnly": 1 if taxonomy.is_locked(uri) else 0,
                 _LIT_ROOTCLASS: 0,
+                **node_namespace(uri, node_type),
             }
         )
 

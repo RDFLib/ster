@@ -7,6 +7,7 @@ code:
 relations:
   imports:
   - /application/link-opener-py.md
+  - /domain/generated-prefixes-py.md
   - /domain/model-py.md
   - /driven/api-server-py.md
   - /driven/server-settings-py.md
@@ -23,4 +24,6 @@ relations:
 
 Public surface of ster.viz_vowl, now split across submodules.
 
-Imports: [link_opener](../application/link-opener-py.md), [model](../domain/model-py.md), [api_server](api-server-py.md), [server_settings](server-settings-py.md), [taxonomy_treemap](taxonomy-treemap-py.md), [viz](viz-py.md), [viz_shared](viz-shared-py.md), [branding](../shared/branding-py.md), [__init__](../shared/init-py.md), [paths](../shared/paths-py.md), [reload_notice](../shared/reload-notice-py.md), [_version](../shared/version-py.md).
+Every entity node carries the namespace of its URI (`ns`, from `_namespaces.node_namespace`; datatype nodes carry none). The page offers "Colour nodes by: Type | Namespace" in the side panel (shown when the graph holds two or more namespaces): in namespace mode the nodes of one namespace share a fill, kept as nodes are explored in and out, and the legend lists the namespaces with their counts.
+
+Imports: [link_opener](../application/link-opener-py.md), [generated_prefixes](../domain/generated-prefixes-py.md), [model](../domain/model-py.md), [api_server](api-server-py.md), [server_settings](server-settings-py.md), [taxonomy_treemap](taxonomy-treemap-py.md), [viz](viz-py.md), [viz_shared](viz-shared-py.md), [branding](../shared/branding-py.md), [__init__](../shared/init-py.md), [paths](../shared/paths-py.md), [reload_notice](../shared/reload-notice-py.md), [_version](../shared/version-py.md).

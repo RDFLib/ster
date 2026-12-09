@@ -35,6 +35,7 @@ from ..viz import (
     _taxonomy_meta,
 )
 from . import _detail, _html_template, _js_assets
+from ._namespaces import node_namespace
 
 _LIT_LABEL: Final = "label"
 _LIT_SOURCE: Final = "source"
@@ -61,6 +62,7 @@ def _add_result_node(
                 "detail": detail or {},
                 "readOnly": 1 if taxonomy.is_locked(uri) else 0,
                 "rootClass": 0,
+                **node_namespace(uri, node_type),
             }
         )
 

@@ -103,7 +103,7 @@ function el(tag,props,children){
 function buildElements(data){
   return[
     // No `detail` here: it is fetched per node on click (see loadDetail).
-    ...data.nodes.map(n=>({group:'nodes',data:{id:n.id,label:n.label,type:n.type,readOnly:n.readOnly||0,rootClass:n.rootClass||0,superclass:n.superclass||0,individualCount:n.individualCount||0,shownCount:0,...(n.kind?{kind:n.kind}:{})}})),
+    ...data.nodes.map(n=>({group:'nodes',data:{id:n.id,label:n.label,type:n.type,readOnly:n.readOnly||0,rootClass:n.rootClass||0,superclass:n.superclass||0,individualCount:n.individualCount||0,shownCount:0,...(n.kind?{kind:n.kind}:{}),...(n.ns?{ns:n.ns}:{})}})),
     ...data.edges.map(e=>({group:'edges',data:{id:e.id,source:e.source,target:e.target,type:e.type,label:e.label||'',cardinality:e.cardinality||''}})),
   ];
 }
@@ -137,6 +137,29 @@ function classCountLabel(ele){
   if(shown&&shown<held)return name+'\n'+shown+' of '+held;
   return name+'\n('+held+')';
 }
+// ── Colour by namespace ───────────────────────────────────────────────────────
+// Every entity node carries the namespace of its URI (`ns`, from the server). In
+// "namespace" mode the nodes of one namespace share a fill, so which vocabulary a
+// node comes from reads at a glance; type still shows in the shape and the border.
+// Colours are handed out in order of first sight and kept for the page's life, so a
+// namespace keeps its colour as nodes are explored in and out.
+const NS_PALETTE=['#fca5a5','#fcd34d','#86efac','#67e8f9','#a5b4fc','#f9a8d4','#bef264','#fdba74','#c4b5fd','#5eead4','#fde68a','#93c5fd'];
+const NS_COLOURS=new Map();
+function nsColour(ns){
+  if(!NS_COLOURS.has(ns))NS_COLOURS.set(ns,NS_PALETTE[NS_COLOURS.size%NS_PALETTE.length]);
+  return NS_COLOURS.get(ns);
+}
+function nsNodeColour(ele){return nsColour(ele.data('ns')||'');}
+// 'https://example.org/onto#' reads as 'example.org/onto': the scheme and the closing # or / say nothing.
+// Read by position, not by a pattern: a regex on a namespace that a file supplies can backtrack for as long as
+// the namespace is long (a trailing-run pattern is quadratic on a long run of slashes).
+function nsShort(ns){
+  const at=ns.indexOf('://');
+  const start=at>0&&/^[a-z][a-z0-9+.-]*$/i.test(ns.slice(0,at))?at+3:0;
+  let end=ns.length;
+  while(end>start&&(ns[end-1]==='#'||ns[end-1]==='/'))end--;
+  return ns.slice(start,end)||ns;
+}
 const CY_STYLE=[
   // Dark text with a white halo: a long label wraps past the node onto the white
   // canvas, where white text was invisible. The halo keeps it legible on top of a
@@ -155,6 +178,9 @@ const CY_STYLE=[
   {selector:'node[type="scheme"]',style:{'shape':'ellipse','width':88,'height':88,'background-color':'#cbb8f9','border-color':'#7c3aed','border-width':2,'font-weight':600}},
   {selector:'node[type="topconcept"]',style:{'shape':'ellipse','width':72,'height':72,'background-color':'#8fd6ef','border-color':'#0e7490','border-width':2}},
   {selector:'node[type="concept"]',style:{'shape':'ellipse','width':56,'height':56,'background-color':'#9fe3b6','border-color':'#166534','border-width':1.5}},
+  // In namespace mode (see applyColourBy) the fill follows the namespace. Equal in specificity to the
+  // root-class and kind rules and later than them, so it wins; the border still says what the node is.
+  {selector:'node.nscolour[ns]',style:{'background-color':nsNodeColour}},
   {selector:'node[type="datatype"]',style:{'shape':'round-rectangle','background-color':'#fef3c7','border-color':'#f59e0b','border-width':1.5,'color':'#92400e','font-size':10,'padding':'4px 8px','width':'label','height':22}},
   {selector:'node.searched',style:{'overlay-color':'#fbbf24','overlay-opacity':.45,'overlay-padding':7}},
   // Dimming recedes a node; it must not take it out of play. Nodes once carried
@@ -278,6 +304,19 @@ function _webglRendererOpts(){
 }
 // Create cy without running any layout — positions applied below
 const cy=cytoscape({container:document.getElementById('cy'),elements:buildElements(graphData),style:CY_STYLE,layout:{name:'preset',animate:false},wheelSensitivity:0.3,minZoom:0.05,maxZoom:8,pixelRatio:globalThis.devicePixelRatio||1,renderer:_webglRendererOpts()});
+// What the node fill says: its type (the default) or its namespace. A node that joins the graph later
+// (explore, extend, an expanded class) picks the mode up as it arrives.
+let colourBy='type';
+function applyColourBy(){
+  cy.batch(()=>cy.nodes().toggleClass('nscolour',colourBy==='namespace'));
+}
+cy.on('add','node',e=>{if(colourBy==='namespace')e.target.addClass('nscolour');});
+function setColourBy(mode){
+  if(mode===colourBy)return;
+  colourBy=mode;
+  applyColourBy();
+  if(highlighted===null)showDefault();  // the legend lists the namespaces only in this mode; a node's detail stays open
+}
 
 // ── Remembered layout (see ster/graph_layout.py) ───────────────────────────────
 // Positions are kept in the project (.ster/graph-layout.json), read and saved
@@ -818,7 +857,7 @@ function toggleClassIndividuals(node){
       if(!d){_expanded.delete(uri);return;}
       const fresh=d.nodes.filter(n=>!cy.$('#'+CSS.escape(n.id)).length);
       const added=cy.add([
-        ...fresh.map(n=>({group:'nodes',data:{id:n.id,label:n.label,type:'individual',readOnly:n.readOnly||0,rootClass:0,superclass:0,individualCount:0,shownCount:0,ofClass:uri}})),
+        ...fresh.map(n=>({group:'nodes',data:{id:n.id,label:n.label,type:'individual',readOnly:n.readOnly||0,rootClass:0,superclass:0,individualCount:0,shownCount:0,ofClass:uri,...(n.ns?{ns:n.ns}:{})}})),
         ...d.edges.filter(e=>!cy.$('#'+CSS.escape(e.id)).length)
                   .map(e=>({group:'edges',data:{id:e.id+'@'+uri,source:e.source,target:e.target,type:e.type,label:'',cardinality:''}})),
       ]);
@@ -1609,8 +1648,35 @@ function iconEl(svgMarkup){
   wrap.innerHTML=svgMarkup;
   return wrap.firstChild;
 }
+// How many nodes each namespace holds in the graph now, largest first.
+function namespaceCounts(){
+  const counts=new Map();
+  for(const n of cy.nodes('[ns]')){const ns=n.data('ns');counts.set(ns,(counts.get(ns)||0)+1);}
+  return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
+const NS_LEGEND_MAX=12;
+// The switch between colouring by type and by namespace, and in namespace mode the colours: one row per
+// namespace with its count. Nothing when the graph has only one namespace, as there is nothing to tell apart.
+function colourByNodes(){
+  const spaces=namespaceCounts();
+  if(spaces.length<2)return [];
+  const nodes=[el('hr',{class:'dp-hr'}),el('div',{class:'dp-sub',text:'Colour nodes by'})];
+  const row=el('div',{class:'dp-seg'});
+  for(const [mode,label] of [['type','Type'],['namespace','Namespace']]){
+    const btn=el('button',{class:'dp-indiv-btn'+(colourBy===mode?' on':''),text:label,'aria-pressed':String(colourBy===mode)});
+    btn.addEventListener('click',()=>setColourBy(mode));
+    row.append(btn);
+  }
+  nodes.push(row);
+  if(colourBy!=='namespace')return nodes;
+  for(const [ns,count] of spaces.slice(0,NS_LEGEND_MAX)){
+    nodes.push(el('div',{class:'lr',title:ns},[el('span',{class:'ns-sw',style:'background:'+nsColour(ns)}),document.createTextNode(nsShort(ns)+' ('+count+')')]));
+  }
+  if(spaces.length>NS_LEGEND_MAX)nodes.push(el('div',{class:'dp-hint',text:'and '+(spaces.length-NS_LEGEND_MAX)+' more'}));
+  return nodes;
+}
 function legendNodes(hasRoot,hasSub,ntypes,etypes){
-  const nodes=[el('hr',{class:'dp-hr'}),el('div',{class:'dp-sub',text:'Legend'})];
+  const nodes=[...colourByNodes(),el('hr',{class:'dp-hr'}),el('div',{class:'dp-sub',text:'Legend'})];
   const nodeLegend=[['class-root','Root Class',hasRoot],['class-sub','Class',hasSub],['individual','Individual',ntypes.has('individual')],['topconcept','Top Concept',ntypes.has('topconcept')],['concept','Concept',ntypes.has('concept')],['scheme','Scheme',ntypes.has('scheme')]];
   for(const [type,label,show] of nodeLegend){
     if(!show)continue;

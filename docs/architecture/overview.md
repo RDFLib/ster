@@ -35,7 +35,7 @@ flowchart TB
     composition -->|18| driving
     domain -.->|1 against the rule| application
     driven -->|56| application
-    driven -->|39| domain
+    driven -->|40| domain
     driven -.->|1 against the rule| driving
     driving -->|105| application
     driving -.->|1 against the rule| composition

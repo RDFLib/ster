@@ -13,7 +13,9 @@ from ..viz import (
     _label_for,  # noqa: F401  (re-exported for potential callers)
     _local,
 )
+from ._namespaces import node_namespace
 
+_LIT_INDIVIDUAL: Final = "individual"
 _LIT_EDGES: Final = "edges"
 _LIT_LABEL: Final = "label"
 _LIT_LAYOUT: Final = "layout"
@@ -44,9 +46,10 @@ def class_individuals(taxonomy: Taxonomy, class_uri: str, limit: int = CLASS_EXP
             {
                 "id": uri,
                 _LIT_LABEL: ind.label("en"),
-                "type": "individual",
+                "type": _LIT_INDIVIDUAL,
                 "readOnly": 0,
                 _LIT_ROOT_CLASS: 0,
+                **node_namespace(uri, _LIT_INDIVIDUAL),
             }
             for uri, ind in shown
         ],
@@ -173,12 +176,13 @@ class _RelationsGraph:
                     "readOnly": 1 if self.taxonomy.is_locked(uri) else 0,
                     _LIT_ROOT_CLASS: 0,
                     "superclass": superclass,
+                    **node_namespace(uri, node_type),
                 }
             )
 
     def add_individual(self, uri: str) -> None:
         ind = self.taxonomy.owl_individuals[uri]
-        self.add_node(uri, ind.label("en"), "individual", _detail_individual(ind, self.taxonomy))
+        self.add_node(uri, ind.label("en"), _LIT_INDIVIDUAL, _detail_individual(ind, self.taxonomy))
 
     def prop_label(self, prop_uri: str) -> str:
         prop = self.taxonomy.owl_properties.get(prop_uri)
